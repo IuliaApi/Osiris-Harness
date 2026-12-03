@@ -2,6 +2,8 @@
 
 Run the suite on the revision you want to verify. It starts its own PHP servers, PostgreSQL databases and synthetic accounts. You need PowerShell and Docker with Linux containers; you do not need a running development app, a provider key or host PHP, Python or Chromium.
 
+For the focused workspace and provider-failure demonstration, run `./test.ps1 -Harness`. The [harness QA report](osiris-harness-qa.md) records the expected outcomes, request IDs, defect retest, coverage and Postman run.
+
 ## Run the isolated suite
 
 From the repository root:
@@ -26,7 +28,24 @@ Omit `-Browser` to run the same service checks without the Chromium walkthrough.
 | Chat workbench | Type `/`, filter commands, and use `/model` to search the provider's inventory. Give two threads different permission modes and switch back: drafts and modes stay separate. With Ask, reload a pending proposal and deny it, then allow a fresh proposal inline and check the resulting model reply. |
 | Browser | Sign in, create a project and session, append a message, transition a task and approve a virtual file write. Exercise [API Checks](api-checks.md), sign out and check the recovery page for an unknown route. |
 
-The [HTTP and SQL assertions](../scripts/test-workspace-api.py) and [browser walkthrough](../scripts/test-workspace-ui.py) run inside the test network. Use the PowerShell runner to supply their databases, accounts and environment. The [integration workflow](../.github/workflows/workspace-integration.yml) runs the browser-enabled command and retains its transcript.
+The [HTTP and SQL assertions](../scripts/test-workspace-api.py) and [browser walkthrough](../scripts/test-workspace-ui.py) run inside the test network. Use the PowerShell runner to supply their databases, accounts and environment.
+
+## Run a CI shard locally
+
+The [integration workflow](../.github/workflows/workspace-integration.yml) runs these jobs in parallel on separate runners and keeps each transcript for 30 days. Each database-backed shard creates its own disposable PostgreSQL cluster.
+
+| CI job | PowerShell command | Checks |
+| --- | --- | --- |
+| Units | `./test.ps1 -Shard Units` and `./scripts/run-llm-unit-coverage.ps1` | PHP and Python checks, Bun router tests, focused Xdebug line coverage |
+| Workspace | `./test.ps1 -Shard Workspace` | Identity, registration, resource and representation contracts, GitHub fixtures, task and deletion rollback |
+| Providers | `./test.ps1 -Shard Providers` | Account-scoped credentials, sign-in, failed dispatches, synthetic chat and agent turns, migration replay |
+| Harness | `./test.ps1 -Shard Harness` | Persisted profile and session, ownership, invalid ID, and a controlled provider outage |
+| Browser | `./test.ps1 -Shard Browser` | Chromium walkthrough against the live local API |
+| Postman | `./requests/run-postman-qa.ps1` | Newman with the saved collection against local PHP and PostgreSQL. Requires Node and npm. |
+
+`./test.ps1 -Browser` still runs the complete service and browser suite in one lab. Use a shard command to replay the corresponding CI job independently.
+
+## Windows desktop verification
 
 On an interactive Windows desktop, run `.\desktop.ps1 -InstallOnly`, then `.\.local\desktop-venv\Scripts\python.exe -m unittest discover -s desktop`. The protocol tests cover origin restrictions, expired codes, revocation and stale frames. The native test creates its own two-control window and checks that a click in the capture sends text only to the intended control, including on a scaled display.
 

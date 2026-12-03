@@ -136,7 +136,7 @@ final class WorkspaceRepository
         if ($type === 'tasks' && (($fields['status'] ?? 'pending') !== 'pending' || isset($fields['result']))) {
             throw new ApiError(422, 'New tasks must be pending with no result', 'validation_error');
         }
-        $id = $payload['id'] ?? $this->newId($type);
+        $id = array_key_exists('id', $payload) ? $payload['id'] : $this->newId($type);
         if (!is_string($id) || !preg_match('/\A[a-zA-Z0-9_-]{1,100}\z/D', $id)) { throw new ApiError(422, 'id must be 1–100 URL-safe characters'); }
         $fields = ['id' => $id] + $fields;
         $columns = array_keys($fields);

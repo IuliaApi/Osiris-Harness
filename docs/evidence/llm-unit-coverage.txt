@@ -1,0 +1,156 @@
+Osiris focused PHP unit and coverage run
+Completed UTC 2026-12-03T04:36:58.4262032Z
+Application commit dfccd215cf3e91dc60705f69649729aa0ad27ede
+OpenAPI blob 64b992e15cd145d2b42dda6458c399e8be23c10b
+Command .\scripts\run-llm-unit-coverage.ps1
+Exit status 0. Docker runtime network disabled, synthetic fixtures only.
+124 named checks passed (71 provider, 22 catalog, 31 workspace policy).
+Coverage combines the three unit processes. Executed / executable lines per selected file.
+Dead or non-executable lines are excluded. HTTP and PostgreSQL integration were not instrumented.
+
+PHP 8.4.28 (cli) (built: Nov 19 2026 14:36:16) (NTS)
+Copyright (c) The PHP Group
+Built by https://github.com/docker-library/php
+Zend Engine v4.4.28, Copyright (c) Zend Technologies
+    with Zend OPcache v8.4.28, Copyright (c), by Zend Technologies
+Xdebug 3.5.3
+
+Running test-ai-provider
+PASS All three providers are selectable
+PASS Configuration is honest and Ollama availability is not claimed
+PASS No connection is claimed without an upstream request
+PASS Process-wide cloud keys do not configure any account
+PASS Status reflects only scoped credential existence
+PASS Model names are validated
+PASS Direct mode never advertises SDK logins
+PASS Routed mode shows the linked actual provider without an invented model or entitlement
+PASS Provider IDs exclude a pseudo-provider and user URLs
+PASS Native model IDs are bounded and do not contain selector indirection
+PASS Accept native SDK model identifier: ~anthropic/claude-haiku-latest
+PASS Accept native SDK model identifier: workers-ai/@cf/meta/llama
+PASS Accept native SDK model identifier: claude-fable-5@default
+PASS Accept native SDK model identifier: Llama-3.3+(3v3.3)-70B
+PASS Accept native SDK model identifier: glm-5.2-highspeed[1m]
+PASS Reject URL, path or selector indirection: https://example.org/model
+PASS Reject URL, path or selector indirection: ~/path
+PASS Reject URL, path or selector indirection: ~@role
+PASS Reject URL, path or selector indirection: a,b
+PASS Reject URL, path or selector indirection: a//b
+PASS Reject URL, path or selector indirection: a/./b
+PASS OpenAI parser displays only output text, not internal reasoning
+PASS Incomplete OpenAI response is not used
+PASS Anthropic parser excludes thinking blocks
+PASS Ollama parser excludes thinking
+PASS Missing API key fails without a fake AI answer
+PASS Unknown provider rejected
+PASS Sanitized upstream error: 401
+PASS Sanitized upstream error: 403
+PASS Sanitized upstream error: 429
+PASS Sanitized upstream error: 503
+PASS Sanitized upstream error: 200
+PASS Malformed provider output is rejected
+PASS Normalized routed tool turns match direct step output
+PASS Routed side question and finalization reject native calls
+PASS Reject old router output missing the calls list
+PASS Reject reused router call ID before any tool executes
+PASS Reject a list where native arguments must be an object
+PASS Answer-only routed step returns an empty calls list
+PASS Routed exhausted quota is distinct from rate limiting
+PASS openai normalizes only visible output and native calls
+PASS openai rejects calls in answer-only mode
+PASS openai plain chat offers no tools
+PASS OpenAI uses flat Responses definitions and no upstream storage
+PASS OpenAI replays both calls then correlated outputs, including on finalization
+PASS anthropic normalizes only visible output and native calls
+PASS anthropic rejects calls in answer-only mode
+PASS anthropic plain chat offers no tools
+PASS Anthropic declares input_schema
+PASS Anthropic groups a full set of typed results immediately after the assistant; finalization forbids new calls
+PASS ollama normalizes only visible output and native calls
+PASS ollama rejects calls in answer-only mode
+PASS ollama plain chat offers no tools
+PASS Ollama declares nested functions
+PASS Ollama pairs repeated tools by order, name and id
+PASS Text resembling a tool call remains plain text
+PASS Tool-only turns and empty objects normalize; unknown names are passed to workspace authorization
+PASS Reject malformed, list, scalar or unsafe function arguments
+PASS Reject malformed, list, scalar or unsafe function arguments
+PASS Reject malformed, list, scalar or unsafe function arguments
+PASS Reject malformed, list, scalar or unsafe function arguments
+PASS Reject malformed, list, scalar or unsafe function arguments
+PASS Duplicate call ids rejected before executing either call
+PASS Four valid calls accepted
+PASS A fifth call fails the whole step rather than executing a partial batch
+PASS Incomplete Responses turns cannot trigger tools
+PASS Truncated Claude turns cannot trigger tools
+PASS Truncated Ollama turns cannot trigger tools
+PASS Claude input must be a JSON object, not an empty JSON array
+PASS Older Ollama calls without ids receive distinct correlation ids
+PASS Unsupported Ollama tools produce actionable guidance without upstream detail
+
+Running test-model-catalog
+PASS Stable provider grouping and status
+PASS First round queries all configured providers using only their own headers
+PASS Follow encoded Anthropic cursor, then deduplicate and sort across pages
+PASS Chat-compatible IDs returned in lexical order as strings; no inferred defaults
+PASS missing transfer: discard partial list, preserve healthy providers, never expose upstream details
+PASS HTTP authorization error: discard partial list, preserve healthy providers, never expose upstream details
+PASS HTTP rate limit: discard partial list, preserve healthy providers, never expose upstream details
+PASS redirect: discard partial list, preserve healthy providers, never expose upstream details
+PASS malformed JSON: discard partial list, preserve healthy providers, never expose upstream details
+PASS error payload: discard partial list, preserve healthy providers, never expose upstream details
+PASS invalid data type: discard partial list, preserve healthy providers, never expose upstream details
+PASS invalid record: discard partial list, preserve healthy providers, never expose upstream details
+PASS untyped pagination: discard partial list, preserve healthy providers, never expose upstream details
+PASS missing cursor: discard partial list, preserve healthy providers, never expose upstream details
+PASS repeated cursor: discard partial list, preserve healthy providers, never expose upstream details
+PASS oversized response: discard partial list, preserve healthy providers, never expose upstream details
+PASS credential echoed as ID: discard partial list, preserve healthy providers, never expose upstream details
+PASS credential echoed as cursor: discard partial list, preserve healthy providers, never expose upstream details
+PASS Missing account key, unreadable account key, and disabled local provider never trigger transfers
+PASS Catalog record cap marks a partial inventory
+PASS Successful empty local inventory stays empty
+PASS Endless pagination stops at the page cap
+
+Running test-workspace-policies
+PASS Random nonce, encrypted round trip
+PASS Ciphertext bound to identity
+PASS Ciphertext bound to provider
+PASS Modified GCM tag rejected
+PASS Invalid vault key fails closed
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Non-basename rejected
+PASS Invalid tool arguments rejected
+PASS Invalid tool arguments rejected
+PASS Invalid tool arguments rejected
+PASS Invalid tool arguments rejected
+PASS Invalid tool arguments rejected
+PASS Empty synthetic file supported
+PASS Unicode file content preserved
+PASS Retry clears failed result
+PASS Cannot skip running state
+PASS Completed task immutable
+PASS Premature result rejected
+PASS Version precondition required
+PASS Invalid version precondition
+PASS Invalid version precondition
+PASS Invalid version precondition
+PASS Invalid version precondition
+PASS Invalid version precondition
+PASS Strong version accepted
+
+Focused PHP line coverage (files in backend/src)
+AIProvider.php               63 / 169   37.28%
+ModelCatalog.php             70 / 109   64.22%
+ModelToolsProtocol.php      110 / 112   98.21%
+ProviderCredentials.php      15 / 43    34.88%
+WorkspaceRepository.php      11 / 200    5.50%
+WorkspaceToolRuns.php         8 / 102    7.84%
+
+Rerun on the corrected source at 04:38 UTC: exit 0, 124 checks passed, same six line counts.

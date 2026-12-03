@@ -8,6 +8,7 @@ import subprocess
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
+OUTAGE_DETAIL = 'qa-upstream-private-detail'
 
 
 class OllamaFixture(BaseHTTPRequestHandler):
@@ -52,6 +53,7 @@ class OllamaFixture(BaseHTTPRequestHandler):
             'missing model': (200, b'{"done":true,"message":{"content":"fixture result"}}'),
             'unsafe model': (200, b'{"done":true,"model":"bad\\nlabel","message":{"content":"fixture result"}}'),
             'invalid': (200, b'bad data with private fixture content'),
+            'unavailable': (503, json.dumps({'error': OUTAGE_DETAIL}).encode()),
             'quota': (429, b'private provider error'),
             'oversize': (200, b'z' * 262145),
         }[case]
@@ -96,7 +98,7 @@ class OllamaFixture(BaseHTTPRequestHandler):
 
 php = r'''
 require 'backend/bootstrap.php';
-foreach (['success'=>200,'missing model'=>200,'unsafe model'=>200,'invalid'=>502,'quota'=>503,'oversize'=>502] as $case=>$expected) {
+foreach (['success'=>200,'missing model'=>200,'unsafe model'=>200,'invalid'=>502,'unavailable'=>502,'quota'=>503,'oversize'=>502] as $case=>$expected) {
   try {
     $answer = AIProvider::reply($case, [], ['title'=>'fixture'], null, 'ollama', 'qa:model', null);
     $expectedModel = $case === 'success' ? 'qa:model-v2' : 'qa:model';

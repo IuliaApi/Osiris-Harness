@@ -1,0 +1,60 @@
+Osiris harness HTTP/PostgreSQL evidence
+Selected Git commit dfccd215cf3e91dc60705f69649729aa0ad27ede (no tag)
+OpenAPI 3.1.0, info.version 3.0.0, Git blob 64b992e15cd145d2b42dda6458c399e8be23c10b
+Corrected WorkspaceRepository.php Git blob fcf9d6d2e893b3fab4c39e6948adfb7935981b98
+Commands: .\test.ps1 for full runs and .\test.ps1 -Harness for focused runs.
+These are selected lines from four local run transcripts. Times are UTC.
+
+Original integration suite (exit 0, unmodified baseline)
+Workspace integration tests (HTTP/PostgreSQL), started 2026-12-03T04:35:50.9084174Z
+ 26 pass
+ 0 fail
+PASS 697 black-box HTTP exchanges; non-HTML representations checked against OpenAPI
+PASS 519 real request-log correlations; no password, key, cookie, CSRF token or prompt in logs
+Workspace integration tests passed; disposable resources removed.
+
+Defect reproduction (exit 1, QA test overlay on unmodified product code)
+Workspace integration tests (HTTP/PostgreSQL), started 2026-12-03T04:37:18.1682362Z
+PLAN WSP-01/WSP-05: create private session (201); sign out and reauthenticate; profile and item (200) must match SQL; outsider (404).
+PASS WSP-01 persisted profile HTTP 200 [3b57fdaea07a779f] id, username and role match SQL after reauthentication
+PASS WSP-05 persisted session HTTP 200 [affc1ada6bb705c1] same ID/title after reauthentication; SQL confirms owner and no project
+PASS LLM-02 injected provider outage HTTP 502 [50d7a882683ea377] ai_upstream_failure; upstream 503 once; zero turns; one failed dispatch; reserved=0
+WSP-06 failure SQL delta: sessions=1, insert audit events=1
+AssertionError: POST /sessions [e55ab10a89e48b6f]: expected (422,), got 201
+
+Focused walkthrough and defect retest (exit 0, corrected product code)
+Workspace integration tests (HTTP/PostgreSQL), started 2026-12-03T04:38:00.8859924Z
+PLAN WSP-01/WSP-05: create private session (201); sign out and reauthenticate; profile and item (200) must match SQL; outsider (404).
+PASS WSP-02 seeded item HTTP 200 [959edb3a50f08267] ses_101 title matches SQL
+PASS WSP-02 populated list HTTP 200 [d9c71ec710ce121c] 3 owner rows match SQL
+PASS WSP-03 empty list HTTP 200 [277648333a0c2839] [] from the migrated, unseeded database
+PASS WSP-04 missing item HTTP 404 [90d5ab94f524c582] structured not-found
+PASS WSP-04 invalid query HTTP 400 [8a007bf5fc49a891] page size rejected
+PASS WSP-01/WSP-05 create HTTP 201 [5fb30ea5b33a6b9e] private session with server-assigned ID
+PASS WSP-01 revoked session HTTP 401 [e4cf1634c6327108] old cookie rejected
+PASS WSP-01 persisted profile HTTP 200 [f92561ee01a1e3c1] id, username and role match SQL after reauthentication
+PASS WSP-05 persisted session HTTP 200 [461bc4338babb13c] same ID/title after reauthentication; SQL confirms owner and no project
+PASS WSP-05 private read HTTP 404 [d8e451d842c7b3ed] other owner sees not-found
+PASS WSP-05 private read HTTP 404 [2c002db49a163202] viewer sees not-found
+PASS WSP-05 private write HTTP 404 [5583c3856e8976c2] other owner cannot change title
+PASS WSP-06 owner field HTTP 422 [95043606070abda9] owner field and accompanying title change rejected
+PASS LLM-01 persisted provider profile HTTP 200 [0c4b3f84146458a3] owner sees configuration only; outsider unconfigured; SQL credential sealed
+PASS LLM-02 injected provider outage HTTP 502 [4567e9812b1b0396] ai_upstream_failure; upstream 503 once; zero turns; one failed dispatch; reserved=0
+PASS LLM-02 recovery page HTTP 502 [ccdbf6f7909e02b7] public help preserves status and does not dispatch another request
+PASS WSP-06 null ID rejected in JSON [aeee44cc30b6652a] and YAML [ee2cc9fd97085206]; no row or audit insert
+PASS 38 black-box HTTP exchanges; non-HTML representations checked against OpenAPI
+PASS 31 real request-log correlations; no password, key, cookie, CSRF token or prompt in logs
+Workspace integration tests passed; disposable resources removed.
+
+Full regression suite (exit 0, corrected product code)
+Workspace integration tests (HTTP/PostgreSQL), started 2026-12-03T04:38:00.9687184Z
+ 26 pass
+ 0 fail
+PASS WSP-06 null ID rejected in JSON [6ef130bc1acd07c4] and YAML [2034cfbcb4c2cc70]; no row or audit insert
+PASS actor-specific encrypted key CRUD, missing-key/archived/offline failures, competing last budget unit, zero saved chat turns
+PASS SDK sign-in requires CSRF and a writable account; transactions and saved grants are account-isolated
+PASS projectless member sessions: root and page creation, persisted ownership, formats, private children and role isolation
+PASS synthetic Ollama HTTP: project and standalone chat turns persisted, atomic turn-pair rollback and retry; no live inference claimed
+PASS 699 black-box HTTP exchanges; non-HTML representations checked against OpenAPI
+PASS 521 real request-log correlations; no password, key, cookie, CSRF token or prompt in logs
+Workspace integration tests passed; disposable resources removed.

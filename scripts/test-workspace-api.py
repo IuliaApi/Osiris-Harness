@@ -628,7 +628,7 @@ def thread_github(owner, outsider, viewer):
     assert owner.follow(shared, 'github').data['connection'] is None
     owner.follow(shared, 'delete', 'DELETE', status=204)
     owner.follow(project, 'delete', 'DELETE', status=204)
-    passed('thread-scoped GitHub configuration, live search, project auto-inherit, refs/tree/file/workspace composition, access control, and disconnect')
+    passed('thread-scoped GitHub configuration, fixture search, project auto-inherit, refs/tree/file/workspace composition, access control, and disconnect')
 
 
 def chat(a,b,viewer):
@@ -1253,6 +1253,173 @@ def sdk_login_isolation(owner, other, viewer):
     passed('SDK sign-in requires CSRF and a writable account; transactions and saved grants are account-isolated')
 
 
+def reject_explicit_null_session_id(member):
+    count = one('SELECT count(*) FROM sessions')
+    inserts = one("SELECT count(*) FROM auth_audit WHERE event='sessions.insert'")
+    try:
+        json_rejection = member.req('POST', '/sessions', 422, {'title': 'Invalid explicit ID', 'id': None})
+    except AssertionError:
+        new_rows = one('SELECT count(*) FROM sessions') - count
+        new_inserts = one("SELECT count(*) FROM auth_audit WHERE event='sessions.insert'") - inserts
+        print(f'WSP-06 failure SQL delta: sessions={new_rows}, insert audit events={new_inserts}', flush=True)
+        raise
+    yaml_rejection = member.req('POST', '/sessions', 422, raw='title: Invalid explicit ID\nid: null\n', media=YAML)
+    assert one('SELECT count(*) FROM sessions') == count
+    assert one("SELECT count(*) FROM auth_audit WHERE event='sessions.insert'") == inserts
+    passed(f'WSP-06 null ID rejected in JSON [{json_rejection.rid}] and YAML [{yaml_rejection.rid}]; no row or audit insert')
+
+
+def harness_demo():
+    from http.server import ThreadingHTTPServer
+
+    def record(case, reply, outcome):
+        passed(f'{case} HTTP {reply.status} [{reply.rid}] {outcome}')
+
+    print('PLAN WSP-01/WSP-05: create private session (201); sign out and reauthenticate; profile and item (200) must match SQL; outsider (404).', flush=True)
+    owner = Client().login('demo_one', 'owner')
+    member = Client().login('qa_member', 'member')
+    outsider = Client().login('demo_two', 'owner')
+    viewer = Client().login('qa_viewer', 'viewer')
+    empty = Client('empty:8080').login('qa_empty', 'member')
+
+    item = owner.req('GET', '/sessions/ses_101')
+    assert item.data['title'] == one("SELECT title FROM sessions WHERE id='ses_101'") == 'Investigate crash'
+    record('WSP-02 seeded item', item, 'ses_101 title matches SQL')
+    populated = owner.req('GET', '/sessions')
+    assert [fields(row) for row in populated.data] == scope_query('usr_demo_one') and len(populated.data) == 3
+    record('WSP-02 populated list', populated, '3 owner rows match SQL')
+    empty_list = empty.req('GET', '/sessions')
+    assert empty_list.data == []
+    record('WSP-03 empty list', empty_list, '[] from the migrated, unseeded database')
+    record('WSP-04 missing item', owner.req('GET', '/sessions/qa_missing', 404), 'structured not-found')
+    record('WSP-04 invalid query', owner.req('GET', '/sessions?limit=0', 400), 'page size rejected')
+
+    uid = 'usr_qa_member'
+    title = 'QA persisted harness session'
+    created = member.req('POST', '/sessions', 201, {'title': title})
+    session = created.data
+    record('WSP-01/WSP-05 create', created, 'private session with server-assigned ID')
+    member.req('PUT', '/api/credentials/openai', data={'apiKey': KEY})
+    assert member.req('POST', '/auth/logout', 204).data is None
+    record('WSP-01 revoked session', member.req('GET', '/auth/me', 401), 'old cookie rejected')
+    member = Client().login('qa_member', 'member')
+    profile = member.req('GET', '/auth/me')
+    stored_user = rows('SELECT id,username,role FROM users WHERE id=%s', uid)
+    assert stored_user == [(uid, 'qa_member', 'member')]
+    assert profile.data['user'] == dict(zip(('id', 'username', 'role'), stored_user[0]))
+    record('WSP-01 persisted profile', profile, 'id, username and role match SQL after reauthentication')
+    retrieved = member.follow(session, 'self')
+    assert retrieved.data == session and session['projectId'] is None
+    assert rows('SELECT title,owner_id,project_id FROM sessions WHERE id=%s', session['id']) == [(title, uid, None)]
+    record('WSP-05 persisted session', retrieved, 'same ID/title after reauthentication; SQL confirms owner and no project')
+    for actor, client in [('other owner', outsider), ('viewer', viewer)]:
+        record('WSP-05 private read', client.follow(session, 'self', status=404), f'{actor} sees not-found')
+        assert session['id'] not in {row['id'] for row in client.req('GET', '/sessions').data}
+    record('WSP-05 private write', outsider.follow(session, 'update', 'PATCH', status=404, data={'title': 'denied'}), 'other owner cannot change title')
+    field_rejection = member.follow(session, 'update', 'PATCH', status=422, data={'ownerId': 'usr_demo_two', 'title': 'denied'})
+    record('WSP-06 owner field', field_rejection, 'owner field and accompanying title change rejected')
+    assert rows('SELECT title,owner_id FROM sessions WHERE id=%s', session['id']) == [(title, uid)]
+
+    def runtime(client):
+        reply = client.req('GET', '/api/runtime')
+        provider = next(p for p in reply.data['ai']['providers'] if p['id'] == 'openai')
+        return reply, provider
+
+    reply, provider = runtime(member)
+    assert provider['configured'] and provider['authType'] == 'apiKey' and not provider['connected']
+    assert not runtime(outsider)[1]['configured']
+    sealed = one('SELECT sealed_key FROM provider_credentials WHERE user_id=%s AND provider=%s', uid, 'openai')
+    assert sealed and KEY not in sealed
+    record('LLM-01 persisted provider profile', reply, 'owner sees configuration only; outsider unconfigured; SQL credential sealed')
+
+    fixture = runpy.run_path('scripts/test-ollama-transport.py')
+    upstream_statuses = []
+
+    class OutageFixture(fixture['OllamaFixture']):
+        def send_response(self, code, message=None):
+            upstream_statuses.append(code)
+            super().send_response(code, message)
+
+    routed = Client('api:8095')
+    routed.cookie, routed.csrf = member.cookie, member.csrf
+    before = routed.req('GET', '/api/budget').data
+    with ThreadingHTTPServer(('0.0.0.0', 11435), OutageFixture) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            outage = routed.follow(session, 'chat', 'POST', status=502,
+                                   data={'provider': 'ollama', 'model': 'qa:model', 'message': 'unavailable'})
+            recovery_path = outage.headers['x-error-page']
+            assert recovery_path == '/errors/502/ai_upstream_failure'
+            recovery = routed.req('GET', recovery_path, 502, accept='text/html', html=True)
+            assert 'Upstream service error' in recovery.data and fixture['OUTAGE_DETAIL'] not in recovery.data
+        finally:
+            server.shutdown()
+            worker.join()
+    assert upstream_statuses == [503]
+    assert outage.data['code'] == 'ai_upstream_failure' and fixture['OUTAGE_DETAIL'] not in json.dumps(outage.data)
+    assert member.follow(session, 'messages').data['items'] == []
+    assert one('SELECT count(*) FROM messages WHERE session_id=%s', session['id']) == 0
+    assert rows('''SELECT outcome,provider,user_message_id,assistant_message_id FROM chat_dispatches
+                   WHERE user_id=%s AND session_id=%s''', uid, session['id']) == [('failed', 'ollama', None, None)]
+    after = routed.req('GET', '/api/budget').data
+    assert after['spent'] == before['spent'] + 1 and after['reserved'] == before['reserved'] == 0
+    record('LLM-02 injected provider outage', outage, f'{outage.data["code"]}; upstream 503 once; zero turns; one failed dispatch; reserved=0')
+    record('LLM-02 recovery page', recovery, 'public help preserves status and does not dispatch another request')
+
+    reject_explicit_null_session_id(member)
+
+
+def workspace_cases(a, b, member, viewer, admin):
+    collections(a)
+    reject_explicit_null_session_id(member)
+    task = crud_and_formats(a,b,member,viewer,admin)
+    matrix(a)
+    task_versions(a,task)
+    tools(a,b,viewer)
+    composition(a)
+    thread_github(admin,b,viewer)
+
+
+def provider_cases(a, b, member, viewer, admin):
+    chat(a,b,viewer)
+    sdk_login_isolation(a,b,viewer)
+    personal = standalone_sessions(member,b,viewer,admin)
+    synthetic_chat(b,member,personal)
+    check_migration_replay()
+    check_model_backfill(member,personal)
+    member.follow(personal,'delete','DELETE',status=204)
+    member.follow(personal,'self',status=404)
+    assert one('SELECT count(*) FROM sessions WHERE id=%s',personal['id']) == 0
+
+
+def run_provider_shard():
+    owner = Client().login('demo_one', 'owner')
+    other = Client().login('demo_two', 'owner')
+    member = Client().login('qa_member', 'member')
+    viewer = Client().login('qa_viewer', 'viewer')
+    admin = Client().login('qa_admin', 'admin')
+    # Recreate the chat case's prerequisites without running the CRUD cases.
+    project = owner.req('POST', '/projects', 201, {'id': 'prj_qa', 'name': 'Provider fixture'}).data
+    session = owner.follow(project, 'createSession', 'POST', status=201,
+                           data={'id': 'ses_qa', 'title': 'Provider session'}).data
+    owner.follow(session, 'createMessage', 'POST', status=201, data={'role': 'user', 'content': 'Saved note'})
+    provider_cases(owner, other, member, viewer, admin)
+
+
+def run_workspace_suite(include_providers):
+    a,b,member,viewer,admin = pages_and_identity()
+    registration()
+    seeds = scope_query('usr_demo_one'),scope_query('usr_demo_two')
+    workspace_cases(a, b, member, viewer, admin)
+    if include_providers:
+        provider_cases(a, b, member, viewer, admin)
+    rollback_delete(a)
+    assert seeds == (scope_query('usr_demo_one'),scope_query('usr_demo_two'))
+    login_limit()
+    registration_limit()
+
+
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Python assertions must be enabled for the integration tests.')
@@ -1264,29 +1431,14 @@ if __name__ == '__main__':
             raise SystemExit('Refusing to run outside the disposable populated fixture database.')
         contract = runpy.run_path('scripts/validate-contract.py')['Contract']()
         with psycopg.connect(os.environ['DATABASE_URL'], autocommit=True) as db:
-            a,b,member,viewer,admin = pages_and_identity()
-            registration()
-            seeds = scope_query('usr_demo_one'),scope_query('usr_demo_two')
-            collections(a)
-            task = crud_and_formats(a,b,member,viewer,admin)
-            matrix(a)
-            task_versions(a,task)
-            tools(a,b,viewer)
-            composition(a)
-            thread_github(admin,b,viewer)
-            chat(a,b,viewer)
-            sdk_login_isolation(a,b,viewer)
-            personal = standalone_sessions(member,b,viewer,admin)
-            synthetic_chat(b,member,personal)
-            check_migration_replay()
-            check_model_backfill(member,personal)
-            member.follow(personal,'delete','DELETE',status=204)
-            member.follow(personal,'self',status=404)
-            assert one('SELECT count(*) FROM messages WHERE session_id=%s',personal['id']) == 0
-            rollback_delete(a)
-            assert seeds == (scope_query('usr_demo_one'),scope_query('usr_demo_two'))
-            login_limit()
-            registration_limit()
+            if sys.argv[1:] == ['--harness']:
+                harness_demo()
+            elif sys.argv[1:] == ['--providers']:
+                run_provider_shard()
+            elif sys.argv[1:] in ([], ['--workspace']):
+                run_workspace_suite(include_providers=not sys.argv[1:])
+            elif sys.argv[1:]:
+                raise SystemExit('Usage: test-workspace-api.py [--workspace | --providers | --harness | --check-logs]')
             audit = one("SELECT jsonb_agg(to_jsonb(t))::text FROM auth_audit t")
             assert audit and not any(s in audit for s in sensitive), 'Private data in persistent audit history'
         with os.fdopen(os.open(LOG_EXPECTATIONS, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w', encoding='utf-8') as out:

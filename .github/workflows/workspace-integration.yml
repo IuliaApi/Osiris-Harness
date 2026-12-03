@@ -4,22 +4,38 @@ permissions:
   contents: read
 jobs:
   integration:
+    name: QA (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [Units, Workspace, Providers, Harness, Browser, Postman]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Test the workspace API and browser against disposable PostgreSQL
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: matrix.shard == 'Postman'
+        with:
+          node-version: '24.15.0'
+      - name: Run QA shard
         shell: pwsh
+        env:
+          QA_SHARD: ${{ matrix.shard }}
         run: |
-          Start-Transcript -Path workspace-integration.log
+          Start-Transcript -Path "workspace-$env:QA_SHARD.log"
           try {
-            Write-Host "Testing commit $env:GITHUB_SHA"
-            ./test.ps1 -Browser
+            Write-Host "Testing commit $env:GITHUB_SHA ($env:QA_SHARD)"
+            if ($env:QA_SHARD -eq 'Postman') {
+              ./requests/run-postman-qa.ps1
+            } else {
+              ./test.ps1 -Shard $env:QA_SHARD
+              if ($env:QA_SHARD -eq 'Units') { ./scripts/run-llm-unit-coverage.ps1 }
+            }
           } finally { Stop-Transcript }
-      - name: Preserve the integration test transcript
+      - name: Preserve the shard transcript
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: workspace-integration-${{ github.sha }}
-          path: workspace-integration.log
+          name: workspace-${{ matrix.shard }}-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: workspace-${{ matrix.shard }}.log
           retention-days: 30

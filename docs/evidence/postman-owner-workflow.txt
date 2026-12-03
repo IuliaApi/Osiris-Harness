@@ -1,0 +1,190 @@
+Osiris saved Postman collection, local QA evidence
+Revision: dfccd215cf3e91dc60705f69649729aa0ad27ede
+Collection Git blob: 94d115eae1c43bf5bb966353ed791d09473d4c89
+Command: powershell.exe -NoProfile -File .\requests\run-postman-qa.ps1
+Host: Docker Engine 29.8.0, Node v24.15.0, Newman 6.2.3
+Environment: requests/Osiris.qa.postman_environment.json (dynamic loopback URL and disposable owner password filled at runtime)
+
+Setup failure and correction
+2026-12-03T04:36:38Z: Docker reported no public port 8080/tcp on the internal network. Runner exited 1 before Newman started.
+The runner now uses a disposable bridge and publishes only the API on a random loopback port. PostgreSQL stays unpublished, GitHub is offline, and model providers are disabled or unconfigured.
+Corrected run exited 0. Node DEP0176 warned about a deprecated fs.F_OK call in the Newman runtime. Newman reported zero request, script, or assertion failures.
+
+Corrected run excerpt (request/status and assertion reporter, each request preserved)
+
+Postman owner workflow started 2026-12-03T04:37:00.9564580Z
+sha256:71ed535e2e43db62df3ffc6d223d0796cde0e8c79a2df898e1fa38d4759fe19a
+Account provisioned. All previous sessions revoked.
+Newman 6.2.3 using the disposable QA owner environment at http://127.0.0.1:55586
+newman
+
+Osiris Workspace · local owner workflow
+
+Root Sign in
+  POST http://127.0.0.1:55586/auth/login [200 OK, 636B, 458ms]
+  Pass  HTTP 200
+
+Root Read identity
+  GET http://127.0.0.1:55586/auth/me [200 OK, 454B, 22ms]
+  Pass  HTTP 200
+  Pass  Identity comes from cookie
+
+Root Discover authorized links
+  GET http://127.0.0.1:55586/api [200 OK, 1.01kB, 22ms]
+  Pass  HTTP 200
+
+Root Legacy session array
+  GET http://127.0.0.1:55586/sessions [200 OK, 4.23kB, 19ms]
+  Pass  HTTP 200
+  Pass  Legacy plain array
+
+Root Bounded session page
+  GET http://127.0.0.1:55586/sessions?limit=1&sort=title&order=asc [200 OK, 1.95kB, 21ms]
+  Pass  HTTP 200
+  Pass  First page bounded
+
+Root Invalid page size
+  GET http://127.0.0.1:55586/sessions?limit=0 [400 Bad Request, 508B, 16ms]
+  Pass  HTTP 400
+
+Root Missing session
+  GET http://127.0.0.1:55586/sessions/osiris_postman_missing [404 Not Found, 475B, 20ms]
+  Pass  HTTP 404
+
+Root Reject missing CSRF
+  POST http://127.0.0.1:55586/projects [403 Forbidden, 481B, 19ms]
+  Pass  HTTP 403
+
+Root Create private project
+  POST http://127.0.0.1:55586/projects [201 Created, 1.21kB, 24ms]
+  Pass  HTTP 201
+
+Root Create session (XML input)
+  POST http://127.0.0.1:55586/projects/prj_f52a1ae3d4f8deb219711998/sessions [201 Created, 2.33kB, 34ms]
+  Pass  HTTP 201
+
+Root Update title (YAML input)
+  PATCH http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e [200 OK, 2.28kB, 40ms]
+  Pass  HTTP 200
+
+Root Read XML
+  GET http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e [200 OK, 3.08kB, 23ms]
+  Pass  HTTP 200
+  Pass  XML media
+
+Root Read YAML
+  GET http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e [200 OK, 2.38kB, 17ms]
+  Pass  HTTP 200
+  Pass  YAML media
+
+Root Unsupported representation
+  GET http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e [406 Not Acceptable, 558B, 5ms]
+  Pass  HTTP 406
+
+Root Unsupported write body
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/messages [415 Unsupported Media Type, 586B, 22ms]
+  Pass  HTTP 415
+
+Root Reject missing message content
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/messages [422 Unknown Status Code, 516B, 27ms]
+  Pass  HTTP 422
+
+Root Append message
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/messages [201 Created, 890B, 32ms]
+  Pass  HTTP 201
+
+Root Create pending task
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tasks [201 Created, 1.07kB, 32ms]
+  Pass  HTTP 201
+
+Root Start task
+  PATCH http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tasks/tsk_7b0453c96a5b013e2809fc57 [200 OK, 976B, 32ms]
+  Pass  HTTP 200
+
+Root Complete task
+  PATCH http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tasks/tsk_7b0453c96a5b013e2809fc57 [200 OK, 874B, 31ms]
+  Pass  HTTP 200
+
+Root Request sandbox write
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tool-runs [201 Created, 1.02kB, 29ms]
+  Pass  HTTP 201
+
+Root Approve pinned request
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tool-runs/run_0d493b27cd139ce2947d1e12/approve [200 OK, 961B, 26ms]
+  Pass  HTTP 200
+
+Root Execute approved request
+  POST http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tool-runs/run_0d493b27cd139ce2947d1e12/execute [200 OK, 886B, 30ms]
+  Pass  HTTP 200
+  Pass  Run complete
+
+Root Read composed session
+  GET http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e?include=project,messages,tasks [200 OK, 4.34kB, 27ms]
+  Pass  HTTP 200
+  Pass  Persisted hierarchy
+
+Root Read external context
+  GET http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/context [200 OK, 4.89kB, 25ms]
+  Pass  HTTP 200
+  Pass  Explicit provenance
+
+Root Read scoped model settings
+  GET http://127.0.0.1:55586/api/runtime [200 OK, 1.53kB, 19ms]
+  Pass  HTTP 200
+
+Root Read dispatch budget
+  GET http://127.0.0.1:55586/api/budget [200 OK, 460B, 18ms]
+  Pass  HTTP 200
+
+Root Delete appended message
+  DELETE http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/messages/msg_6a2b78b9f5e00304034ff0b5 [204 No Content, 295B, 29ms]
+  Pass  HTTP 204
+
+Root Delete completed task
+  DELETE http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e/tasks/tsk_7b0453c96a5b013e2809fc57 [204 No Content, 295B, 36ms]
+  Pass  HTTP 204
+
+Root Delete session and contents
+  DELETE http://127.0.0.1:55586/sessions/ses_7cb9c6935361a52c7eb6072e?deleteContents=1 [204 No Content, 295B, 26ms]
+  Pass  HTTP 204
+
+Root Delete empty project
+  DELETE http://127.0.0.1:55586/projects/prj_f52a1ae3d4f8deb219711998 [204 No Content, 295B, 30ms]
+  Pass  HTTP 204
+
+Root Logout
+  POST http://127.0.0.1:55586/auth/logout [204 No Content, 416B, 25ms]
+  Pass  HTTP 204
+
+Root Reject read after logout
+  GET http://127.0.0.1:55586/sessions [401 Unauthorized, 492B, 5ms]
+  Pass  HTTP 401
+
+------------------------------------------------------------------
+|                         |          executed |           failed |
+--------------------------+-------------------+-------------------
+|              iterations |                 1 |                0 |
+--------------------------+-------------------+-------------------
+|                requests |                33 |                0 |
+--------------------------+-------------------+-------------------
+|            test-scripts |                33 |                0 |
+--------------------------+-------------------+-------------------
+|      prerequest-scripts |                34 |                0 |
+--------------------------+-------------------+-------------------
+|              assertions |                41 |                0 |
+------------------------------------------------------------------
+| total run duration: 3.9s                                       |
+------------------------------------------------------------------
+| total data received: 31.11kB (approx)                          |
+------------------------------------------------------------------
+| average response time: 37ms [min: 5ms, max: 458ms, s.d.: 74ms] |
+------------------------------------------------------------------
+SQL counts (projects|sessions|messages|tasks|files|tool runs|dispatches): 2|5|0|0|0|0|0 -> 2|5|0|0|0|0|0
+Postman workflow passed and disposable resources were removed.
+
+Regression against the corrected API (exit 0)
+Postman owner workflow started 2026-12-03T04:38:00.9457272Z
+|                requests |                33 |                0 |
+|              assertions |                41 |                0 |
+SQL counts (projects|sessions|messages|tasks|files|tool runs|dispatches): 2|5|0|0|0|0|0 -> 2|5|0|0|0|0|0
+Postman workflow passed and disposable resources were removed.
