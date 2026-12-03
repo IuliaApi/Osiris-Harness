@@ -40,6 +40,8 @@ Workspace tools are on by default in new chats. Try `List the files in this work
 
 You can leave a turn and return to it. Reloading never starts a paid request. Cancel stops further steps; a provider request already sent may still finish and consume budget. Each turn has at most four tool rounds and one final answer request. **Ctrl+K** (Mac: **⌘K**) still opens workspace navigation.
 
+Open **Connect GitHub** / **Changes** in a thread’s chat header (or run `/github` / `/diff`) to search public GitHub repositories, browse a `@username`’s repos, or paste a repo/PR/commit URL directly inside chat. Threads created inside a project with a GitHub repository connect automatically. The resizable drawer shows unified or split diffs with line numbers and word-level highlights, lets you switch between open PRs, branches, and recent commits, and includes a **Files** tab to browse the repository tree and send file or diff snippets into chat.
+
 ### Share a Windows app
 
 On the same Windows PC, run `.\desktop.ps1` in a separate terminal (Python 3.11+ with Tk required). This installs the pinned Windows dependencies in `.local/desktop-venv`. If Osiris uses a different port, pass `-Port` to both launchers. Nothing is shared on startup.
@@ -80,6 +82,7 @@ The internal `ai-router` imports the pinned [`@oh-my-pi/pi-ai` SDK](https://gith
 
 The quota unit is a provider dispatch, not a dollar estimate. Do not automatically retry a timed-out paid call.
 - A session's `context` link composes its database records with bounded public GitHub metadata from the project `repositoryUrl`. A missing URL or upstream failure leaves the local data readable. A fixture result is not a live GitHub response.
+- Follow `GET /api/github/search?q=…` or `?user=…` (`_links.githubSearch`) to search public GitHub repositories or list an account’s public repos. Sessions created inside a GitHub-linked project inherit its repository automatically. Follow a session’s `github` link to read its connection; writers can follow `setGitHub` to save a repository, PR, or commit URL (or `{"url":null}` to disconnect). Connected threads advertise `diff` (PR, branch comparison, or commit diff composed with repository metadata and local session workspace files), `refs` (branches, open PRs, and recent commits), `tree` (directory browser), and `file` (bounded UTF-8 file reader).
 - With tools enabled, native model tool calls can inspect this session's virtual files. Their results are sent to the selected provider. Writes and exact edits follow this chat's permission policy.
 
 For local use, install Ollama on the host and run `ollama pull qwen3:1.7b`. Select `ollama/qwen3:1.7b` with `/model` in an active thread. Tools-on mode requires a model that supports native tool calls. For LM Studio, llama.cpp, vLLM, LiteLLM or Bifrost, set the corresponding port in `.env` (see `.env.example`), restart, then connect the provider. Let operators choose the host port; the browser cannot supply an inference URL.

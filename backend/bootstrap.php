@@ -12,6 +12,7 @@ require_once __DIR__ . '/src/AIProvider.php';
 require_once __DIR__ . '/src/Auth.php';
 require_once __DIR__ . '/src/WorkspaceRepository.php';
 require_once __DIR__ . '/src/Hypermedia.php';
+require_once __DIR__ . '/src/ThreadGitHub.php';
 require_once __DIR__ . '/src/ProviderCredentials.php';
 require_once __DIR__ . '/src/ProviderLogin.php';
 require_once __DIR__ . '/src/ModelCatalog.php';

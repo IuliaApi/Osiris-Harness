@@ -531,6 +531,106 @@ def composition(a):
     passed('real local DB composite with explicitly labelled transport fixtures: success, timeout, malformed, quota, HTTP 503 and offline')
 
 
+def thread_github(owner, outsider, viewer):
+    thread = owner.req('POST', '/sessions', 201, {'title': 'Private GitHub thread'}).data
+    route = thread['_links']['github']['href']
+    Client().req('GET', route, 401)
+    for suffix in ('', '/diff', '/refs', '/tree', '/file?path=README.md'):
+        outsider.req('GET', route + suffix, 404)
+    initial = owner.follow(thread, 'github').data
+    assert initial['connection'] is None and initial['suggestedUrl'] is None and 'diff' not in initial['_links']
+    assert owner.req('GET', route + '/diff').data['status'] == 'not_configured'
+    url = 'https://github.com/php/php-src'
+    for payload in ({'url': 'https://example.test/repo'}, {'url': url + '/pull/42', 'branch': 'main'},
+                    {'url': url + '/commit/aaaaaaaa', 'branch': 'main'},
+                    {'url': url, 'branch': 'feature/../main'}, {'url': None, 'branch': 'main'}):
+        owner.follow(initial, 'setGitHub', 'PUT', status=422, data=payload)
+    owner.follow(initial, 'setGitHub', 'PUT', status=403, data={'url': url}, headers={'X-CSRF-Token': None})
+    fixture = Client('api:8090')
+    fixture.cookie = owner.cookie
+    for target, kind, label in (
+        ({'url': url}, 'commit', 'main · aaaaaaaa'),
+        ({'url': url, 'branch': 'feature/example'}, 'comparison', 'feature/example against main'),
+        ({'url': url + '/pull/42/files'}, 'pull_request', 'PR #42'),
+        ({'url': url + '/commit/aaaaaaaa'}, 'commit', 'commit · aaaaaaaa'),
+    ):
+        config = owner.follow(initial, 'setGitHub', 'PUT', data=target).data
+        expected_url = target['url'].removesuffix('/files')
+        assert config['sessionId'] == thread['id'] and config['connection']['url'] == expected_url
+        assert {'self', 'diff', 'refs', 'tree', 'file', 'setGitHub'} <= set(config['_links'])
+        assert owner.follow(thread, 'github').data == config
+        offline = owner.follow(config, 'diff').data
+        assert offline['connection'] == config['connection'] and offline['changes'] is None
+        assert offline['reason'] == 'upstream_disabled_for_demo'
+        for media in (JSON, XML, YAML):
+            result = fixture.follow(config, 'diff', accept=media).data
+            assert result['sessionId'] == thread['id'] and result['provenance'] == 'fixture'
+            assert result['repository']['fullName'] == 'php/php-src'
+            assert result['workspace'] == {'files': []}
+            diff = result['changes']
+            assert diff['kind'] == kind and diff['label'] == label
+            assert diff['stats'] == {'files': 2, 'additions': 2, 'deletions': 1}
+            assert diff['files'][0]['patch'] == "@@ -1,2 +1,2 @@\n <?php\n-return 'before';\n+return 'after';"
+
+    # Test refs, tree, file composition, path guards, and workspace overlap across JSON/XML/YAML.
+    owner.follow(initial, 'setGitHub', 'PUT', data={'url': url + '/pull/42'})
+    config = owner.follow(thread, 'github').data
+    fixture.req('GET', route + '/tree?path=../escape', 400)
+    fixture.req('GET', route + '/file', 400)
+    fixture.req('GET', route + '/file?path=../secret', 400)
+    for media in (JSON, XML, YAML):
+        refs = fixture.follow(config, 'refs', accept=media).data
+        assert refs['status'] == 'ok' and refs['refs']['defaultBranch'] == 'main'
+        assert any(p['number'] == 42 for p in refs['refs']['pulls'])
+        assert any(b['name'] == 'feature/example' for b in refs['refs']['branches'])
+        assert len(refs['refs']['commits']) == 2
+        tree_root = fixture.follow(config, 'tree', accept=media).data
+        assert tree_root['status'] == 'ok' and [e['name'] for e in tree_root['tree']['entries']] == ['src', 'test', 'README.md']
+        tree_src = fixture.req('GET', route + '/tree?path=src', accept=media).data
+        assert tree_src['status'] == 'ok' and tree_src['tree']['entries'][0]['path'] == 'src/example.php'
+        file_doc = fixture.req('GET', route + '/file?path=src/example.php', accept=media).data
+        assert file_doc['status'] == 'ok' and file_doc['file']['binary'] is False and "return 'after';" in file_doc['file']['content']
+
+    # Compose local session workspace file overlap with GitHub diff.
+    run = owner.follow(thread, 'requestTool', 'POST', status=201,
+                       data={'operation': 'workspace.write', 'path': 'example.php', 'content': 'local copy'}).data
+    run = owner.follow(run, 'approve', 'POST', data={}, headers=versions(run)).data
+    owner.follow(run, 'execute', 'POST', data={}, headers=versions(run))
+    composed = fixture.follow(config, 'diff').data
+    assert composed['workspace']['files'] == [{'path': 'example.php', 'bytes': 10, 'inDiff': True}]
+
+    owner.follow(initial, 'setGitHub', 'PUT', data={'url': None})
+    assert owner.follow(thread, 'github').data == initial
+    owner.follow(thread, 'delete', 'DELETE', status=204)
+
+    # Verify GitHub repository & username search composition across JSON/XML/YAML.
+    Client().req('GET', '/api/github/search?q=php', 401)
+    owner.req('GET', '/api/github/search', 400)
+    owner.req('GET', '/api/github/search?q=php&user=php', 400)
+    owner.req('GET', '/api/github/search?user=bad/name', 400)
+    assert owner.req('GET', '/api/github/search?q=php').data['reason'] == 'upstream_disabled_for_demo'
+    for media in (JSON, XML, YAML):
+        found = fixture.req('GET', '/api/github/search?q=composer', accept=media).data
+        assert found['status'] == 'ok' and found['provenance'] == 'fixture'
+        assert any(item['fullName'] == 'composer/composer' for item in found['items'])
+        by_user = fixture.req('GET', '/api/github/search?user=php', accept=media).data
+        assert by_user['status'] == 'ok' and by_user['items'][0]['fullName'] == 'php/php-src'
+
+    project = owner.req('POST', '/projects', 201, {'name': 'GitHub viewer fixture', 'visibility': 'public', 'repositoryUrl': url}).data
+    shared = owner.follow(project, 'createSession', 'POST', status=201, data={'title': 'Shared changes'}).data
+    shared_config = owner.follow(shared, 'github').data
+    assert shared_config['connection'] == {'url': url, 'branch': None} and shared_config['suggestedUrl'] == url
+    read_only = viewer.follow(shared, 'github').data
+    assert read_only['connection']['url'] == url and {'diff', 'refs', 'tree', 'file'} <= set(read_only['_links'])
+    assert 'setGitHub' not in read_only['_links']
+    viewer.req('PUT', read_only['_links']['self']['href'], 403, {'url': None})
+    owner.follow(shared_config, 'setGitHub', 'PUT', data={'url': None})
+    assert owner.follow(shared, 'github').data['connection'] is None
+    owner.follow(shared, 'delete', 'DELETE', status=204)
+    owner.follow(project, 'delete', 'DELETE', status=204)
+    passed('thread-scoped GitHub configuration, live search, project auto-inherit, refs/tree/file/workspace composition, access control, and disconnect')
+
+
 def chat(a,b,viewer):
     path = '/sessions/ses_qa/chat'
     payload = {'message':PROMPT,'provider':'openai','model':'gpt-4.1-mini'}
@@ -1173,6 +1273,7 @@ if __name__ == '__main__':
             task_versions(a,task)
             tools(a,b,viewer)
             composition(a)
+            thread_github(admin,b,viewer)
             chat(a,b,viewer)
             sdk_login_isolation(a,b,viewer)
             personal = standalone_sessions(member,b,viewer,admin)

@@ -30,7 +30,27 @@ export function terminalLine(role, label, text) {
 }
 
 export function toolLine(event) {
-  return terminalLine('terminal-tool', `tool · ${event.name}${event.path ? ' · ' + event.path : ''}`, event.output);
+  const details = document.createElement('details');
+  details.className = 'message terminal-tool tool-chip';
+  const summary = document.createElement('summary');
+  summary.className = 'tool-chip-head';
+  const isError = typeof event.output === 'string' && event.output.startsWith('Error:');
+  const dot = document.createElement('span');
+  dot.className = 'tool-chip-dot' + (isError ? ' is-error' : '');
+  dot.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.className = 'message-label';
+  label.textContent = `tool · ${event.name}${event.path ? ' · ' + event.path : ''}`;
+  const preview = document.createElement('span');
+  preview.className = 'tool-chip-preview';
+  const firstLine = String(event.output ?? '').split('\n', 1)[0].trim();
+  preview.textContent = firstLine.length > 72 ? firstLine.slice(0, 72) + '…' : firstLine;
+  summary.append(dot, label, preview);
+  const body = document.createElement('pre');
+  body.className = 'message-text tool-chip-body';
+  body.textContent = event.output;
+  details.append(summary, body);
+  return details;
 }
 
 export function createTerminalPrompt({editor, commands, suggestions, changed, readTab, writeTab}) {

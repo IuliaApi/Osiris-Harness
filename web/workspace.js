@@ -17,9 +17,9 @@ function queryLink(link,params){
   for(const [key,value] of Object.entries(params))u.searchParams.set(key,value);
   return {...link,href:u.pathname+u.search};
 }
-function follow(link,body,headers){
+function follow(link,body,headers,options){
   if(!link)throw Error('This action is not available.');
-  return request(link.method,link.href,body,headers);
+  return request(link.method,link.href,body,headers,options);
 }
 function el(tag,cls,content){const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=String(content);return e;}
 function empty(target,message){const n=$(target);n.replaceChildren(el('div','empty',message));}
@@ -55,17 +55,17 @@ function navigateToError(url) {
   // Back reopens the workspace page; the failed write was a fetch, not a form navigation.
   location.assign(url);
 }
-async function request(method, path, payload, headers) {
+async function request(method, path, payload, headers, {inlineErrors = false} = {}) {
   let result;
   try { result = await fetchResponse(method, path, payload, 'application/json', headers); }
   catch (error) {
-    if (error instanceof TypeError) navigateToError('/errors/503/connection_interrupted');
+    if (!inlineErrors && error instanceof TypeError) navigateToError('/errors/503/connection_interrupted');
     throw error;
   }
   if (!result.ok) {
     const anonymousDiscovery = result.status === 401 && method === 'GET' && path === '/auth/me' && !appState.name;
     const usernameTaken = result.status === 409 && method === 'POST' && path === '/auth/register';
-    if (!anonymousDiscovery && !usernameTaken) navigateToError(result.errorPage);
+    if (!inlineErrors && !anonymousDiscovery && !usernameTaken) navigateToError(result.errorPage);
     const error = new Error(`${result.data?.error || 'Request failed'} (HTTP ${result.status}; request ${result.requestId || 'unknown'})`);
     error.status = result.status;
     throw error;
@@ -82,7 +82,7 @@ function addErrorLink(container, {errorPage, status}) {
   container.append(link);
 }
 function projectName(id){return id===null?'Private chat':appState.projects.find(p=>p.id===id)?.name||id;}
-function getPath(){return views[location.pathname]?location.pathname:'/dashboard';}
+function getPath(){return views[location.pathname]?location.pathname:'/chat';}
 function go(path,replace=false){
   if(!appState.name)path='/login';
   history[replace?'replaceState':'pushState']({},'',path);
@@ -149,7 +149,7 @@ function writableProjects(){return appState.projects.filter(p=>rel(p,'createSess
 function row(title,subtitle,status,onClick){const b=el('button','item-row');b.type='button';const l=el('span');l.append(el('div','item-title',title),el('div','item-meta',subtitle||''));b.append(l);if(status)b.append(el('span','badge-os '+status,status));b.addEventListener('click',onClick);return b;}
 function renderDashboard(){const s=appState.sessions,p=appState.projects;$('count-projects').textContent=appState.projectTotal;$('count-sessions').textContent=appState.sessionTotal;$('count-active').textContent=s.filter(x=>x.status==='active').length+(s.length<appState.sessionTotal?'+':'');
   const r=$('recent-sessions');r.replaceChildren();if(!s.length)empty('recent-sessions','No sessions available.');else for(const x of s.slice(0,7))r.append(row(x.title,`${projectName(x.projectId)} · ${new Date(x.updatedAt||x.createdAt).toLocaleDateString()}`,x.status,()=>openChat(x)));
-  const pr=$('dashboard-projects');pr.replaceChildren();if(!p.length)empty('dashboard-projects','No projects available.');else for(const x of p.slice(0,7))pr.append(row(x.name,x.language||'Project',null,()=>{manager={link:rel(x,'self','GET'),kind:'project',label:x.name};go('/manage');}));
+  const pr=$('dashboard-projects');pr.replaceChildren();if(!p.length)empty('dashboard-projects','No projects available.');else for(const x of p.slice(0,7)){const repo=typeof x.repositoryUrl==='string'&&x.repositoryUrl.startsWith('https://github.com/')?x.repositoryUrl.slice('https://github.com/'.length):'';pr.append(row(x.name,[x.language||'Project',repo].filter(Boolean).join(' · '),x.visibility==='public'?'public':null,()=>{manager={link:rel(x,'self','GET'),kind:'project',label:x.name};go('/manage');}));}
 }
 function listLink(){const q={limit:10,sort:$('filter-sort').value,order:'desc'};if($('filter-q').value.trim())q.q=$('filter-q').value.trim();if($('filter-status').value)q.status=$('filter-status').value;return queryLink(rel(appState.root,'sessions','GET'),q);}
 async function loadSessions(link){const data=await follow(link||listLink());appState.links=data._links||{};const rows=$('session-results');rows.replaceChildren();if(!data.items.length)empty('session-results','No sessions match your filters.');else for(const s of data.items){const r=el('div','session-item');r.append(el('div','item-title truncate',s.title),el('div','item-meta truncate',projectName(s.projectId)),el('span','badge-os '+s.status,s.status));if(rel(s,'self','GET'))r.append(button('Open',()=>openChat(s)));rows.append(r);}
@@ -174,7 +174,44 @@ async function createSession(e){
 async function createProject(e){
   e.preventDefault();const payload={name:$('project-name').value.trim()};
   for(const [key,id] of [['language','project-language'],['repositoryUrl','project-url']])if($(id).value.trim())payload[key]=$(id).value.trim();
-  await follow(rel(appState.root,'createProject','POST'),payload);hideModal('project-modal');$('project-form').reset();await renderRoute();notify('Project created.');
+  await follow(rel(appState.root,'createProject','POST'),payload);hideModal('project-modal');$('project-form').reset();$('project-repo-results').replaceChildren();await renderRoute();notify('Project created.');
+}
+let projectSearchTimer=0, projectSearchSeq=0;
+function initProjectRepoSearch(){
+  const input=$('project-repo-search'), results=$('project-repo-results');
+  if(!input||!results)return;
+  input.addEventListener('input',()=>{
+    clearTimeout(projectSearchTimer);
+    const raw=input.value.trim();
+    const seq=++projectSearchSeq;
+    const link=rel(appState.root,'githubSearch','GET');
+    if(!raw||!link){results.replaceChildren();return;}
+    const isUser=raw.startsWith('@'), handle=isUser?raw.slice(1).trim():'';
+    if((isUser&&!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(handle))||(!isUser&&raw.length<2)){results.replaceChildren();return;}
+    projectSearchTimer=setTimeout(async()=>{
+      try{
+        const data=await follow(queryLink(link,isUser?{user:handle}:{q:raw}),undefined,undefined,{inlineErrors:true});
+        if(seq!==projectSearchSeq)return;
+        results.replaceChildren();
+        if(data.status!=='ok'||!data.items?.length)return;
+        for(const repo of data.items.slice(0,5)){
+          const b=el('button','github-repo-card');b.type='button';
+          const h=el('div','repo-card-head');
+          h.append(el('span','repo-card-name',repo.fullName));
+          if(repo.language)h.append(el('span','repo-card-lang',repo.language));
+          b.append(h);
+          if(repo.description)b.append(el('p','repo-card-desc',repo.description));
+          b.onclick=()=>{
+            $('project-url').value=repo.url;
+            if(!$('project-name').value.trim())$('project-name').value=repo.fullName.split('/').at(-1);
+            if(repo.language&&!$('project-language').value.trim())$('project-language').value=repo.language;
+            results.replaceChildren();input.value='';
+          };
+          results.append(b);
+        }
+      }catch{}
+    },260);
+  });
 }
 
 // Management uses item and collection affordances; no role checks or writable URLs live here.
@@ -232,7 +269,16 @@ function renderSettings(body,runtime){
     inputs.provider.onchange=()=>{inputs.model.value=providers.find(p=>p.id===inputs.provider.value).defaultModel;};
   }
   for(const p of providers){
-    const node=section(body,p.label,`${p.authType==='login'?'Signed in':p.configured?'Configured':'Not configured'}. Connectivity is checked when sending a message.`);
+    const stateLabel=p.authType==='login'?'Signed in':p.configured?'Configured':'Not configured';
+    const node=section(body,p.label,`${stateLabel}. Connectivity is checked when sending a message.`);
+    node.classList.add('provider-card');
+    const heading=node.querySelector('h3');
+    if(heading){
+      const badge=el('span','badge-os'+(p.configured||p.authType==='login'?' active':''),stateLabel);
+      const bar=el('div','resource-card-head');
+      heading.replaceWith(bar);
+      bar.append(heading,badge);
+    }
     const set=rel(p,'setCredential','PUT'),del=rel(p,'deleteCredential','DELETE');
     if(set)formAction(node,'Set key',[['apiKey','Provider API key','password']],async payload=>{await follow(set,payload);await renderManage();});
     if(del)node.append(button(p.authType==='login'?'Disconnect provider':'Remove key',async()=>{if(confirm(`Remove your ${p.label} credential from Osiris? This does not cancel a subscription.`)){await follow(del);await renderManage();}}));
@@ -285,9 +331,85 @@ function renderActions(root,item,kind,collection=false){
     await follow(del,undefined,versionHeader(item));if(manager.kind===kind&&!collection&&!manager.listing)manager=manager.parent;await renderManage();
   }));
 }
+function renderBudget(body,data){
+  const used=(data.spent||0)+(data.reserved||0);
+  const pct=data.limit>0?Math.min(100,Math.round((used/data.limit)*100)):0;
+  const wrap=el('section','resource-card');
+  const head=el('div','resource-card-head');
+  head.append(el('h3','chat-heading','Provider dispatch quota'),el('span','badge-os'+(data.remaining>0?' active':''),`${data.remaining} remaining`));
+  const meter=el('div','budget-meter');
+  const fill=el('div','budget-meter-fill');
+  fill.style.width=`${pct}%`;
+  meter.append(fill);
+  const grid=el('div','metric-grid compact-metrics');
+  for(const [label,val] of [['Daily limit',data.limit],['Spent',data.spent],['Reserved',data.reserved],['Remaining',data.remaining]]){
+    const tile=el('div','metric');
+    tile.append(el('label','',label),el('strong','',val));
+    grid.append(tile);
+  }
+  const foot=el('p','hint',`UTC day: ${data.day} · Unit: ${data.unit}`);
+  wrap.append(head,meter,grid,foot);
+  body.append(wrap);
+}
+function renderContext(body,data){
+  const local=el('section','resource-card');
+  const lHead=el('div','resource-card-head');
+  lHead.append(el('h3','chat-heading',data.session?.title||'Session'),el('span','badge-os '+(data.session?.status||''),data.session?.status||''));
+  const lMeta=el('div','meta-grid');
+  for(const [k,v] of [['Source',data.sources?.local||'PostgreSQL'],['Project',data.project?.name||'Private chat'],['Messages',data.messages?.page?.total??0],['Tasks',data.tasks?.page?.total??0]]){
+    const pair=el('div','meta-pair');
+    pair.append(el('span','meta-key',k+': '),el('span','meta-val',v));
+    lMeta.append(pair);
+  }
+  local.append(lHead,lMeta);
+  body.append(local);
+
+  const ext=data.external||{};
+  const remote=el('section','resource-card');
+  const rHead=el('div','resource-card-head');
+  rHead.append(el('h3','chat-heading','External repository metadata'),el('span','badge-os'+(ext.status==='ok'?' active':''),`${ext.status||'unknown'} · ${ext.provenance||'none'}`));
+  remote.append(rHead);
+  if(ext.repository){
+    const repo=ext.repository;
+    const link=el('a','github-repo-link',repo.fullName);
+    link.href=repo.url;link.target='_blank';link.rel='noopener noreferrer';
+    remote.append(link);
+    if(repo.description)remote.append(el('p','item-meta',repo.description));
+    const rMeta=el('div','meta-grid');
+    for(const [k,v] of [['Default branch',repo.defaultBranch||'—'],['Stars',repo.stargazersCount],['Open issues',repo.openIssuesCount],['Source',ext.source]]){
+      const pair=el('div','meta-pair');
+      pair.append(el('span','meta-key',k+': '),el('span','meta-val',v));
+      rMeta.append(pair);
+    }
+    remote.append(rMeta);
+  }else{
+    remote.append(el('p','hint',ext.reason?`Unavailable (${ext.reason}). Local PostgreSQL records remain readable.`:'No public GitHub repository configured on this project.'));
+  }
+  body.append(remote);
+
+  const raw=el('details','resource-card');
+  raw.append(el('summary','','Inspect composed payload'),el('pre','response-output',JSON.stringify(data,(key,value)=>key==='_links'?undefined:value,2)));
+  body.append(raw);
+}
 function renderItem(root,item,kind){
-  const values=Object.entries(item).filter(([key,value])=>!key.startsWith('_')&&value!==null&&['string','number','boolean'].includes(typeof value)).map(([k,v])=>`${k}: ${v}`).join('\n');
-  const node=section(root,labelFor(item),values);renderActions(node,item,kind);
+  const node=el('section','resource-card');
+  const head=el('div','resource-card-head');
+  head.append(el('h3','chat-heading',labelFor(item)));
+  if(item.status)head.append(el('span','badge-os '+item.status,item.status));
+  else if(item.visibility)head.append(el('span','badge-os',item.visibility));
+  node.append(head);
+  const entries=Object.entries(item).filter(([key,value])=>!key.startsWith('_')&&value!==null&&['string','number','boolean'].includes(typeof value));
+  if(entries.length){
+    const grid=el('div','meta-grid');
+    for(const [k,v] of entries){
+      const pair=el('div','meta-pair'+(k==='content'||k==='result'?' is-wide':''));
+      pair.append(el('span','meta-key',`${k}: `),el('span','meta-val',v));
+      grid.append(pair);
+    }
+    node.append(grid);
+  }
+  renderActions(node,item,kind);
+  root.append(node);
 }
 async function renderManage(){
   const root=appState.root,body=$('manage-body'),nav=$('manage-nav');nav.replaceChildren();
@@ -306,7 +428,8 @@ async function renderManage(){
   const data=await follow(page.link);if(manager!==page)return;
   body.replaceChildren(el('h2','modal-title',page.label));if(page.parent)body.append(button('Back',()=>{manager=page.parent;return renderManage();}));
   if(page.kind==='settings'){renderSettings(body,data);return;}
-  if(['budget','context'].includes(page.kind)){body.append(el('pre','response-output',JSON.stringify(data,(key,value)=>key==='_links'?undefined:value,2)));return;}
+  if(page.kind==='budget'){renderBudget(body,data);return;}
+  if(page.kind==='context'){renderContext(body,data);return;}
   page.listing=Array.isArray(data.items);
   if(!page.listing){renderItem(body,data,page.kind);return;}
   renderActions(body,data,page.kind,true);
@@ -378,9 +501,10 @@ async function init(){
   for(const b of document.querySelectorAll('[data-bs-dismiss="modal"]'))b.onclick=()=>hideModal(b.closest('.modal').id);
   for(const b of document.querySelectorAll('[data-route]'))b.onclick=()=>go(b.dataset.route);
   for(const b of document.querySelectorAll('[data-action="new-chat"]'))b.onclick=()=>workbench.create().catch(error=>notify(error.message));
-  for(const b of document.querySelectorAll('[data-action="new-project"]'))b.onclick=()=>showModal('project-modal');
+  for(const b of document.querySelectorAll('[data-action="new-project"]'))b.onclick=()=>{showModal('project-modal');$('project-name').focus();};
+  initProjectRepoSearch();
   for(const b of document.querySelectorAll('[data-action="new-session"]'))b.onclick=openNewSession;
-  const landing = views[location.pathname] ? location.pathname + location.search : '/dashboard';
+  const landing = views[location.pathname] ? location.pathname + location.search : '/chat';
   $('auth-password').addEventListener('input', updatePasswordChecks);
   $('username-taken').addEventListener('close', () => {
     $('auth-name').focus();

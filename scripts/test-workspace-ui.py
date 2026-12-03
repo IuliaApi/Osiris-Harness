@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live Chromium workflow against an isolated, provisioned Osiris database."""
 import os
+import re
 import runpy
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -19,8 +20,8 @@ owner = os.environ["OSIRIS_TEST_USERNAME"]
 password = os.environ["OSIRIS_TEST_PASSWORD"]
 
 
-def login(page, username, secret):
-    page.goto(base + "/dashboard")
+def login(page, username, secret, service=base):
+    page.goto(service + "/dashboard")
     expect(page.get_by_label("Username", exact=True)).to_be_visible()
     page.get_by_label("Username", exact=True).fill(username)
     page.get_by_label("Password", exact=True).fill(secret)
@@ -728,10 +729,110 @@ def exercise(browser):
     context.close()
 
 
+def github_drawer(browser, service):
+    context = browser.new_context(viewport={"width": 1366, "height": 830})
+    context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(service + "/") else route.abort())
+    threads = []
+    try:
+        page = context.new_page()
+        login(page, owner, password, service)
+        token = context.request.get(service + "/auth/me").json()["csrfToken"]
+        headers = {"X-CSRF-Token": token}
+        prefix = "GitHub drawer " + uuid4().hex[:8]
+        for title in (prefix + " A", prefix + " B"):
+            response = context.request.post(service + "/sessions", data={"title": title}, headers=headers)
+            assert response.status == 201
+            threads.append(response.json())
+        route = service + threads[0]["_links"]["createMessage"]["href"]
+        assert context.request.post(route, data={"role": "user", "content": "Keep this conversation visible"}, headers=headers).status == 201
+        page.goto(service + "/chat?thread=" + threads[0]["id"])
+        changes = page.get_by_role("button", name="Changes", exact=True)
+        drawer = page.get_by_role("complementary", name="Changes", exact=True)
+        expect(changes).to_be_visible()
+        expect(drawer).to_be_hidden()
+        changes.click()
+        url = drawer.get_by_label("Public GitHub repository or pull request URL")
+        url.fill("https://example.test/repo")
+        drawer.get_by_role("button", name="Connect repository").click()
+        expect(drawer.get_by_role("alert")).to_contain_text("public GitHub repository, pull request, or commit URL")
+        expect(page).to_have_url(service + "/chat?thread=" + threads[0]["id"])
+        url.fill("https://github.com/php/php-src/pull/42")
+        expect(drawer.get_by_label("Branch (optional)")).to_be_disabled()
+        drawer.get_by_role("button", name="Connect repository").click()
+        expect(drawer.get_by_role("button", name="PR #42", exact=False)).to_be_visible()
+        expect(drawer.get_by_text("GitHub fixture data")).to_be_visible()
+        expect(drawer.get_by_text("@octocat", exact=True)).to_be_visible()
+        diff_region = drawer.get_by_role("region", name="Diff for src/example.php")
+        expect(diff_region).to_contain_text("return 'after';")
+        expect(diff_region.locator("mark.diff-word-add")).to_contain_text("after")
+        expect(drawer.get_by_role("link", name="Full diff on GitHub")).to_have_attribute("href", "https://github.com/php/php-src/pull/42/files")
+        expect(page.get_by_role("log", name="Conversation")).to_contain_text("Keep this conversation visible")
+        # Toggle split diff view and back to unified.
+        drawer.get_by_role("button", name="Split diff", exact=True).click()
+        expect(diff_region.locator("table.diff-split")).to_be_visible()
+        drawer.get_by_role("button", name="Unified diff", exact=True).click()
+        expect(diff_region.locator("table.diff-unified")).to_be_visible()
+        # Explore repo structure in Files tab and send a file snippet to chat.
+        drawer.get_by_role("tab", name="Files", exact=True).click()
+        tree_list = drawer.get_by_role("list", name="Repository entries")
+        tree_list.get_by_role("button", name="src", exact=False).click()
+        tree_list.get_by_role("button", name="example.php", exact=False).click()
+        expect(drawer.get_by_role("region", name="File src/example.php")).to_contain_text("return 'after';")
+        drawer.get_by_role("button", name="Ask about src/example.php", exact=True).click()
+        expect(page.get_by_label("Message", exact=True)).to_have_value(re.compile(r"src/example\.php"))
+        page.get_by_label("Message", exact=True).fill("")
+        # Switch back to Changes and switch ref via the interactive ref switcher.
+        drawer.get_by_role("tab", name="Changes", exact=False).click()
+        drawer.get_by_role("button", name="PR #42", exact=False).click()
+        popover = drawer.locator(".github-ref-popover")
+        popover.get_by_role("button", name="Branches", exact=False).click()
+        popover.get_by_role("button", name="feature/example", exact=False).click()
+        expect(drawer.get_by_role("button", name="feature/example against main", exact=False)).to_be_visible()
+        expect(drawer.get_by_role("region", name="Diff for test/example.php")).to_contain_text("<?php // test")
+        drawer.get_by_role("button", name="Close changes").click()
+        expect(drawer).to_be_hidden()
+        expect(changes).to_be_focused()
+
+        # Verify clickable composer pills (tools toggle + model picker).
+        tools_btn = page.locator("#tools-indicator")
+        expect(tools_btn).to_have_text("tools on")
+        tools_btn.click()
+        expect(tools_btn).to_have_text("tools off")
+        tools_btn.click()
+        expect(tools_btn).to_have_text("tools on")
+
+        rail = page.locator("#chat-session-list")
+        rail.get_by_role("button", name=prefix + " B", exact=False).click()
+        changes.click()
+        expect(drawer.get_by_role("heading", name="Connect GitHub")).to_be_visible()
+        # Zero-paste repo search: search by query and connect in 1 click without typing a URL.
+        drawer.get_by_label("Search GitHub repositories").fill("composer")
+        drawer.get_by_role("button", name="composer/composer", exact=False).click()
+        expect(drawer.get_by_role("button", name="main · aaaaaaaa", exact=False)).to_be_visible()
+        expect(changes).to_contain_text("composer/composer")
+        rail.get_by_role("button", name=prefix + " A", exact=False).click()
+        expect(drawer).to_be_hidden()
+        changes.click()
+        expect(drawer.get_by_role("button", name="feature/example against main", exact=False)).to_be_visible()
+        page.reload()
+        changes.click()
+        expect(drawer.get_by_role("button", name="feature/example against main", exact=False)).to_be_visible()
+        drawer.get_by_role("button", name="Edit connection").click()
+        drawer.get_by_role("button", name="Disconnect").click()
+        expect(drawer.get_by_role("heading", name="Connect GitHub")).to_be_visible()
+    finally:
+        cleanup(context, threads)
+        context.close()
+    print("PASS: Chromium per-thread GitHub connection, in-chat diff selection, thread switching and disconnect")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
     try:
         exercise(browser)
+        github_service = os.getenv("OSIRIS_TEST_GITHUB_BASE_URL")
+        if github_service:
+            github_drawer(browser, github_service)
         viewer = os.getenv("OSIRIS_VIEWER_USERNAME")
         if viewer:
             context = browser.new_context()

@@ -102,7 +102,7 @@ export function createAgentConsole({follow, rel, changed, reloadHistory, scroll}
     controls.hidden = !view || !(run || busy || view.error);
     output.replaceChildren();
     if (run && run.status !== 'completed') {
-      output.append(terminalLine('user', 'you ❯', run.prompt), ...run.events.map(e => eventNode(view, e)));
+      output.append(terminalLine('user', 'You', run.prompt), ...run.events.map(e => eventNode(view, e)));
     } else if (run?.events.length && run.status === 'completed' && !view.session.messages.some(message =>
       message.agentEvents?.length === run.events.length && message.agentEvents.every((e, i) => {
         const saved = run.events[i];

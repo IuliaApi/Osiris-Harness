@@ -38,6 +38,8 @@ try {
         '/', '/login', '/register', '/dashboard', '/workspace', '/chat', '/manage', '/api-checks' => ['index.html', 'text/html'],
         '/assets/workspace.css' => ['workspace.css', 'text/css'],
         '/assets/workspace.js' => ['workspace.js', 'text/javascript'],
+        '/assets/diff-view.js' => ['diff-view.js', 'text/javascript'],
+        '/assets/github-drawer.js' => ['github-drawer.js', 'text/javascript'],
         '/assets/model-choice.js' => ['model-choice.js', 'text/javascript'],
         '/assets/provider-login.js' => ['provider-login.js', 'text/javascript'],
         '/assets/api-checks.js' => ['api-checks.js', 'text/javascript'],
@@ -126,6 +128,7 @@ try {
     WorkspaceToolRuns::handleRequest($db, $auth, $method, $path);
     ChatPermissions::handleRequest($db, $auth, $method, $path);
     ThreadCommands::handleRequest($db, $auth, $method, $path);
+    ThreadGitHub::handleRequest($db, $auth, $method, $path);
     AgentRuns::handleRequest($db, $auth, $method, $path);
     if (preg_match('~^/projects/([^/]+)/members(?:/([^/]+))?$~D', $path, $match)) {
         $auth->membership(rawurldecode($match[1]), isset($match[2]) ? rawurldecode($match[2]) : null, $method);

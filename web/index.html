@@ -35,15 +35,15 @@
 </div>
 <div id="app" class="app hidden">
   <aside class="sidebar">
-    <div class="brand">osiris</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-text">osiris</span></div>
     <nav class="nav-column" aria-label="Main navigation"><div class="small-title">Workspace</div>
-      <button type="button" class="nav-link-os" data-route="/dashboard">Dashboard</button>
-      <button type="button" class="nav-link-os" data-route="/workspace">Sessions</button>
-      <button type="button" class="nav-link-os" data-route="/chat">Chat</button>
-      <button type="button" class="nav-link-os" data-route="/manage">Manage</button>
-      <button type="button" class="nav-link-os" data-route="/api-checks">API Checks</button>
+      <button type="button" class="nav-link-os" data-route="/chat" title="Chat"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H6.5L3 14.5V12h-.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/></svg><span class="nav-label">Chat</span></button>
+      <button type="button" class="nav-link-os" data-route="/dashboard" title="Dashboard"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z"/></svg><span class="nav-label">Dashboard</span></button>
+      <button type="button" class="nav-link-os" data-route="/workspace" title="Sessions"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"/></svg><span class="nav-label">Sessions</span></button>
+      <button type="button" class="nav-link-os" data-route="/manage" title="Manage"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11M5.5 3v3M10.5 6.5v3M7 10v3"/></svg><span class="nav-label">Manage</span></button>
+      <button type="button" class="nav-link-os" data-route="/api-checks" title="API Checks"><svg class="nav-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 5 2.5 8l3 3M10.5 5l3 3-3 3M9 3.5 7 12.5"/></svg><span class="nav-label">API Checks</span></button>
     </nav>
-    <div class="sidebar-bottom"><div class="userline"><span class="avatar" id="avatar">U</span><span id="username">Local user</span></div><button class="subtle-link" id="logout">Log out</button></div>
+    <div class="sidebar-bottom"><div class="userline"><span class="avatar" id="avatar">U</span><span id="username" class="nav-label">Local user</span></div><button class="subtle-link logout-btn" id="logout" title="Log out"><svg class="nav-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10.5 11l3-3-3-3M13.5 8H6"/></svg><span class="nav-label">Log out</span></button></div>
   </aside>
   <div class="main">
     <header class="topbar">
@@ -78,7 +78,7 @@
         <div class="chat-layout">
           <aside class="chat-sidebar" aria-labelledby="threads-heading">
             <div class="thread-tools">
-              <div class="chat-side-head"><h1 id="threads-heading">Threads</h1><button type="button" class="subtle-link" id="refresh-sessions" aria-label="Refresh sessions">Refresh</button></div>
+              <div class="chat-side-head"><h1 id="threads-heading">Threads</h1><div class="thread-head-btns"><button type="button" class="subtle-link hidden" data-action="new-project">+ Project</button><button type="button" class="subtle-link" id="refresh-sessions" aria-label="Refresh sessions">Refresh</button></div></div>
               <div class="thread-create"><button type="button" class="btn-os primary hidden" data-action="new-chat">New chat</button><button type="button" class="btn-os hidden" data-action="new-session">New session</button></div>
               <input id="thread-search" type="search" class="input-os" aria-label="Search threads" placeholder="Search threads" autocomplete="off">
             </div>
@@ -86,15 +86,21 @@
           </aside>
           <div class="chat-main">
             <header class="chat-header">
-              <div class="chat-identity"><div class="terminal-brand">osiris / terminal</div><h2 class="chat-heading" id="chat-title">Select a session</h2><small id="chat-project"></small></div>
-              <div class="thread-actions"><span class="badge-os" id="chat-status"></span><button class="subtle-link hidden" id="rename-thread" type="button">Rename thread</button><button class="subtle-link hidden" id="archive-session" type="button">Archive</button><button class="subtle-link hidden" id="delete-session" type="button">Delete session</button></div>
+              <div class="chat-identity"><h2 class="chat-heading" id="chat-title">Select a session</h2><small id="chat-project"></small></div>
+              <div class="thread-actions">
+                <span class="badge-os" id="chat-status"></span>
+                <button class="subtle-link hidden" id="rename-thread" type="button">Rename thread</button>
+                <button class="subtle-link hidden" id="archive-session" type="button">Archive</button>
+                <button class="subtle-link hidden" id="delete-session" type="button">Delete session</button>
+                <button class="btn-os github-trigger" id="github-open" type="button" aria-label="Changes" aria-controls="github-drawer" aria-expanded="false" hidden>Changes</button>
+              </div>
             </header>
             <div class="chat-history" id="terminal-scroll" role="region" aria-label="Terminal transcript" tabindex="0">
               <div id="chat-history" role="log" aria-label="Conversation" aria-relevant="additions">Choose a thread to see its messages.</div>
               <div id="agent-output"></div>
             </div>
             <div id="agent-controls" class="agent-controls" hidden>
-              <div><span id="thinking-dots" aria-hidden="true" hidden><i></i><i></i><i></i></span> <span id="agent-state" role="status"></span> <span id="agent-clock" aria-hidden="true" hidden></span></div>
+              <div class="agent-status-line"><span id="thinking-dots" aria-hidden="true" hidden><i></i><i></i><i></i></span> <span id="agent-state" role="status"></span> <span id="agent-clock" aria-hidden="true" hidden></span></div>
               <div class="thread-actions">
                 <button id="agent-refresh" type="button" class="btn-os" hidden>Refresh run</button>
                 <button id="agent-continue" type="button" class="btn-os" hidden>Continue</button>
@@ -104,8 +110,8 @@
             <dialog id="side-questions" class="command-menu" aria-labelledby="side-title">
               <div class="command-head"><h2 id="side-title">Side questions</h2><button id="side-close" type="button" class="subtle-link">Close</button></div>
               <p class="hint">Uses this thread as context. Side answers stay out of the conversation.</p>
-              <label for="side-history">Recent questions</label><select id="side-history" class="input-os"></select>
-              <div id="side-answer" class="message-text"></div>
+              <label for="side-history" class="label-os">Recent questions</label><select id="side-history" class="input-os"></select>
+              <div id="side-answer" class="side-answer"></div>
               <form id="side-form" class="fields">
                 <label>Question<textarea id="side-question" class="input-os" rows="2" maxlength="6000" required></textarea></label>
                 <div class="thread-actions"><button id="side-ask" class="btn-os primary" type="submit">Ask separately</button><button id="side-follow" class="btn-os" type="submit">Follow up on selected answer</button></div>
@@ -120,21 +126,30 @@
             </dialog>
             <form id="chat-form" class="chat-composer" novalidate>
               <ul id="slash-suggestions" role="listbox" aria-label="Slash commands" hidden></ul>
-              <div class="prompt-line">
-                <span class="prompt-sign" aria-hidden="true">❯</span>
-                <textarea id="message-text" aria-label="Message" aria-describedby="chat-hint" aria-controls="slash-suggestions" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Ask Osiris, or type / for commands" rows="1" maxlength="6000" required disabled></textarea>
-                <button class="btn-os primary" type="submit" id="send-message" aria-label="Send message" disabled>Run</button>
-              </div>
-              <div class="composer-footer">
-                <span id="thread-model" hidden></span>
-                <span id="provider-access" class="hint"></span>
-                <button id="chat-settings" class="subtle-link" type="button">Provider settings</button>
-                <button id="thread-permissions" class="subtle-link" type="button" aria-haspopup="dialog" aria-controls="thread-picker" hidden>Permissions</button>
-                <span class="tools-indicator" id="tools-indicator"></span>
+              <div class="composer-shell">
+                <div class="prompt-line">
+                  <textarea id="message-text" aria-label="Message" aria-describedby="chat-hint" aria-controls="slash-suggestions" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Ask Osiris, or type / for commands" rows="1" maxlength="6000" required disabled></textarea>
+                  <button class="btn-os primary" type="submit" id="send-message" aria-label="Send message" disabled>Run</button>
+                </div>
+                <div class="composer-footer">
+                  <button id="thread-model" class="composer-pill" type="button" aria-haspopup="dialog" aria-controls="thread-picker" hidden></button>
+                  <button id="thread-permissions" class="composer-pill" type="button" aria-haspopup="dialog" aria-controls="thread-picker" hidden>Permissions</button>
+                  <button id="tools-indicator" class="composer-pill tools-indicator" type="button" hidden></button>
+                  <span class="composer-spacer"></span>
+                  <span id="provider-access" class="hint"></span>
+                  <button id="chat-settings" class="subtle-link" type="button">Provider settings</button>
+                </div>
               </div>
               <p class="hint" role="status" id="chat-hint">Open a thread to use the terminal.</p>
             </form>
           </div>
+          <aside id="github-drawer" class="github-drawer" aria-labelledby="github-title" hidden>
+            <header class="github-drawer-header">
+              <h2 id="github-title">Changes</h2>
+              <button id="github-close" class="subtle-link" type="button" aria-label="Close changes">Close</button>
+            </header>
+            <div class="github-drawer-content" id="github-content"></div>
+          </aside>
         </div>
       </section>
 
@@ -211,6 +226,6 @@
 </div>
 <div id="toast" class="toast-os hidden" role="alert"></div>
 <div class="modal fade" id="session-modal" tabindex="-1" aria-labelledby="session-modal-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="session-form"><div class="modal-header"><h2 class="modal-title" id="session-modal-title">New session</h2><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="mb-3"><label class="label-os" for="session-title">Session title</label><input class="input-os" id="session-title" maxlength="160" placeholder="Debug login issue" required></div><div><label class="label-os" for="session-project">Project</label><select class="input-os" id="session-project" required></select></div><div class="hint mt-3">No projects? Create one from the dashboard first.</div></div><div class="modal-footer"><button type="button" class="btn-os" data-bs-dismiss="modal">Cancel</button><button class="btn-os primary" type="submit">Create & open</button></div></form></div></div></div>
-<div class="modal fade" id="project-modal" tabindex="-1" aria-labelledby="project-modal-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="project-form"><div class="modal-header"><h2 class="modal-title" id="project-modal-title">New project</h2><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="mb-3"><label class="label-os" for="project-name">Project name</label><input class="input-os" id="project-name" maxlength="160" required placeholder="My workspace"></div><div class="mb-3"><label class="label-os" for="project-language">Language (optional)</label><input class="input-os" id="project-language" maxlength="80" placeholder="TypeScript"></div><div><label class="label-os" for="project-url">Public GitHub URL (optional)</label><input class="input-os" type="url" id="project-url" placeholder="https://github.com/owner/repo"></div></div><div class="modal-footer"><button type="button" class="btn-os" data-bs-dismiss="modal">Cancel</button><button class="btn-os primary" type="submit">Create project</button></div></form></div></div></div>
+<div class="modal fade" id="project-modal" tabindex="-1" aria-labelledby="project-modal-title" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="project-form"><div class="modal-header"><h2 class="modal-title" id="project-modal-title">New project</h2><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div class="mb-3"><label class="label-os" for="project-repo-search">Pick from GitHub (optional)</label><input class="input-os" type="search" id="project-repo-search" placeholder="Search repos or type @username…" autocomplete="off" spellcheck="false"><div id="project-repo-results" class="github-search-results"></div></div><div class="mb-3"><label class="label-os" for="project-name">Project name</label><input class="input-os" id="project-name" maxlength="160" required placeholder="My workspace"></div><div class="mb-3"><label class="label-os" for="project-language">Language (optional)</label><input class="input-os" id="project-language" maxlength="80" placeholder="TypeScript"></div><div><label class="label-os" for="project-url">Public GitHub URL (optional)</label><input class="input-os" type="url" id="project-url" placeholder="https://github.com/owner/repo"></div></div><div class="modal-footer"><button type="button" class="btn-os" data-bs-dismiss="modal">Cancel</button><button class="btn-os primary" type="submit">Create project</button></div></form></div></div></div>
 </body>
 </html>

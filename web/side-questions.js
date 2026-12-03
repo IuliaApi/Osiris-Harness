@@ -7,7 +7,16 @@ export function createSideQuestions({follow, rel, getChoice}) {
   const selected = () => view?.items.find(row => row.id === history.value);
   function render() {
     const row = selected(), write = rel(view?.thread, 'askAside', 'POST');
-    answer.textContent = row ? `${row.question}\n\n${row.answer}` : '';
+    answer.replaceChildren();
+    if (row) {
+      const q = document.createElement('div');
+      q.className = 'side-q';
+      q.textContent = row.question;
+      const a = document.createElement('div');
+      a.className = 'side-a';
+      a.textContent = row.answer;
+      answer.append(q, a);
+    }
     history.disabled = !view?.items.length;
     question.disabled = !write || !!view?.busy;
     ask.disabled = question.disabled;

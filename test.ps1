@@ -138,7 +138,8 @@ try {
     $apiLog | docker exec -i $runner python scripts/test-workspace-api.py --check-logs
     if ($LASTEXITCODE -ne 0) { throw 'Safe-log assertions failed.' }
     if ($Browser) {
-        Invoke-LabDocker @('exec','-e','OSIRIS_TEST_BASE_URL=http://api:8095',$runner,'python','-u','scripts/test-workspace-ui.py')
+        Invoke-LabDocker @('exec','-e','OSIRIS_TEST_BASE_URL=http://api:8095','-e','OSIRIS_TEST_GITHUB_BASE_URL=http://api:8090',
+            $runner,'python','-u','scripts/test-workspace-ui.py')
     }
 } finally {
     [array]::Reverse($containers)

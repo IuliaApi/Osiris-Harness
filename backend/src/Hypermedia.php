@@ -12,6 +12,7 @@ function apiDiscovery(Auth $auth): array
         'self' => apiLink('/api'), 'me' => apiLink('/auth/me'), 'logout' => apiLink('/auth/logout', 'POST'),
         'projects' => apiLink('/projects'), 'sessions' => apiLink('/sessions'),
         'runtime' => apiLink('/api/runtime'), 'models' => apiLink('/api/models'), 'budget' => apiLink('/api/budget'),
+        'githubSearch' => apiLink('/api/github/search'),
     ];
     if ($auth->canCreateWorkspaceResources()) {
         $links['createProject'] = apiLink('/projects', 'POST');
@@ -56,6 +57,7 @@ function resourceLinks(string $type, array $item, Auth $auth): array
         $links['permissions'] = apiLink($self . '/permissions');
         $links['goal'] = apiLink($self . '/goal');
         $links['asides'] = apiLink($self . '/asides');
+        $links['github'] = apiLink($self . '/github');
         if ($write) {
             $links['setPermissions'] = apiLink($self . '/permissions', 'PUT');
             $links['createMessage'] = apiLink($self . '/messages', 'POST');

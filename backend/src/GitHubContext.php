@@ -4,6 +4,21 @@ declare(strict_types=1);
 
 const GITHUB_CONTEXT_MAX_BYTES = 65536;
 
+function githubRepositoryName(?string $repositoryUrl): ?string
+{
+    if ($repositoryUrl === null || strlen($repositoryUrl) > 180 || !preg_match(
+        '~\Ahttps://github\.com/([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)/([a-z0-9_.-]{1,104})/?\z~iD',
+        $repositoryUrl, $match
+    )) {
+        return null;
+    }
+    $repo = preg_replace('/\.git\z/i', '', $match[2]);
+    if ($repo === '' || $repo === '.' || $repo === '..' || strlen($repo) > 100) {
+        return null;
+    }
+    return $match[1] . '/' . $repo;
+}
+
 /** Only process configuration selects a transport. No request parameter, URL or header does. */
 function fetchGitHubRepository(?string $repositoryUrl): array
 {
@@ -11,17 +26,10 @@ function fetchGitHubRepository(?string $repositoryUrl): array
     if ($repositoryUrl === null || $repositoryUrl === '') {
         return $none + ['status' => 'not_configured'];
     }
-    if (strlen($repositoryUrl) > 180 || !preg_match(
-        '~\Ahttps://github\.com/([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)/([a-z0-9_.-]{1,104})/?\z~iD',
-        $repositoryUrl, $match
-    )) {
+    $name = githubRepositoryName($repositoryUrl);
+    if ($name === null) {
         return $none + ['status' => 'unavailable', 'reason' => 'unsupported_repository_url'];
     }
-    $repo = preg_replace('/\.git\z/i', '', $match[2]);
-    if ($repo === '' || $repo === '.' || $repo === '..' || strlen($repo) > 100) {
-        return $none + ['status' => 'unavailable', 'reason' => 'unsupported_repository_url'];
-    }
-    $name = $match[1] . '/' . $repo;
     $mode = getenv('OSIRIS_GITHUB_MODE', true);
     if ($mode === 'offline') {
         return $none + ['status' => 'unavailable', 'reason' => 'upstream_disabled_for_demo'];
@@ -43,14 +51,15 @@ function fetchGitHubRepository(?string $repositoryUrl): array
 }
 
 /** Fixed HTTPS origin, certificate/hostname verification, no redirects, credentials or automatic retries. */
-function githubLiveRequest(string $name): array
+function githubApiGet(string $apiPath, int $maxBytes = GITHUB_CONTEXT_MAX_BYTES, int $timeoutMs = 2000): array
 {
-    $handle = curl_init('https://api.github.com/repos/' . $name);
+    $handle = curl_init('https://api.github.com' . $apiPath);
     if ($handle === false) { return ['error' => 'upstream_transport_unavailable']; }
     $body = '';
     $headerBytes = 0;
     $tooLarge = false;
     $quota = false;
+    $hasNext = false;
     $configured = curl_setopt_array($handle, [
         CURLOPT_HTTPGET => true,
         CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'],
@@ -58,21 +67,22 @@ function githubLiveRequest(string $name): array
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_CONNECTTIMEOUT_MS => 2000,
-        CURLOPT_TIMEOUT_MS => 2000, // Whole request, not a resettable per-read timeout.
-        CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$headerBytes, &$tooLarge, &$quota): int {
+        CURLOPT_CONNECTTIMEOUT_MS => min(2000, $timeoutMs),
+        CURLOPT_TIMEOUT_MS => $timeoutMs, // Whole request, not a resettable per-read timeout.
+        CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$headerBytes, &$tooLarge, &$quota, &$hasNext): int {
             $size = strlen($line);
             $headerBytes += $size;
             if ($headerBytes > 32768) { $tooLarge = true; return 0; }
-            if (str_starts_with($line, 'HTTP/')) { $quota = false; }
+            if (str_starts_with($line, 'HTTP/')) { $quota = $hasNext = false; }
             if (preg_match('/\A(?:x-ratelimit-remaining:\s*0\s*|retry-after:\s*\S[^\r\n]*\s*)\z/i', $line)) {
                 $quota = true;
             }
+            if (stripos($line, 'Link:') === 0 && str_contains($line, 'rel="next"')) { $hasNext = true; }
             return $size;
         },
-        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge): int {
+        CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge, $maxBytes): int {
             $size = strlen($chunk);
-            if (strlen($body) + $size > GITHUB_CONTEXT_MAX_BYTES) { $tooLarge = true; return 0; }
+            if (strlen($body) + $size > $maxBytes) { $tooLarge = true; return 0; }
             $body .= $chunk;
             return $size;
         },
@@ -82,7 +92,12 @@ function githubLiveRequest(string $name): array
         if ($tooLarge) { return ['error' => 'upstream_response_too_large']; }
         return ['error' => curl_errno($handle) === CURLE_OPERATION_TIMEDOUT ? 'upstream_timeout' : 'upstream_network_error'];
     }
-    return ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => $body, 'quota' => $quota];
+    return ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => $body, 'quota' => $quota, 'hasNext' => $hasNext];
+}
+
+function githubLiveRequest(string $name, string $suffix = '', int $maxBytes = GITHUB_CONTEXT_MAX_BYTES, int $timeoutMs = 2000): array
+{
+    return githubApiGet('/repos/' . $name . $suffix, $maxBytes, $timeoutMs);
 }
 
 /** Transport doubles feed the same response policy as HTTPS. They never open a network connection. */
@@ -102,22 +117,29 @@ function githubFixtureResponse(string $mode, string $name): ?array
     };
 }
 
-/** Project a validated, public, identity-matched record; never forward a raw response or redirect URL. */
-function githubInterpretResponse(string $name, array $response): array
+function githubResponseFailure(array $response, int $maxBytes): ?string
 {
-    $failure = ['status' => 'unavailable', 'repository' => null];
-    if (isset($response['error'])) { return $failure + ['reason' => $response['error']]; }
+    if (isset($response['error'])) { return $response['error']; }
     $status = $response['status'];
     $body = $response['body'];
-    if (strlen($body) > GITHUB_CONTEXT_MAX_BYTES) { return $failure + ['reason' => 'upstream_response_too_large']; }
+    if (strlen($body) > $maxBytes) { return 'upstream_response_too_large'; }
     if ($status !== 200) {
         // GitHub may report secondary limits in the error message even without a Retry-After header.
         $message = $status === 403 ? (json_decode($body, true, 16)['message'] ?? null) : null;
         $limited = $status === 429 || ($status === 403 && (($response['quota'] ?? false)
             || (is_string($message) && preg_match('/\b(?:secondary|API) rate limit\b/i', $message))));
-        return $failure + ['reason' => $limited ? 'upstream_rate_limited' : 'upstream_http_' . $status];
+        return $limited ? 'upstream_rate_limited' : 'upstream_http_' . $status;
     }
-    $payload = json_decode($body, true, 32);
+    return null;
+}
+
+/** Project a validated, public, identity-matched record; never forward a raw response or redirect URL. */
+function githubInterpretResponse(string $name, array $response): array
+{
+    $failure = ['status' => 'unavailable', 'repository' => null];
+    $reason = githubResponseFailure($response, GITHUB_CONTEXT_MAX_BYTES);
+    if ($reason !== null) { return $failure + ['reason' => $reason]; }
+    $payload = json_decode($response['body'], true, 32);
     $invalid = $failure + ['reason' => 'invalid_upstream_response'];
     if (!is_array($payload) || ($payload['private'] ?? null) !== false
         || !is_string($payload['full_name'] ?? null) || strcasecmp($name, $payload['full_name']) !== 0

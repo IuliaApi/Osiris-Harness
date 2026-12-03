@@ -129,6 +129,19 @@ paths:
         "406": {$ref: "#/components/responses/NotAcceptable"}
         "500": {$ref: "#/components/responses/Error"}
         "503": {$ref: "#/components/responses/Error"}
+  /api/github/search:
+    parameters:
+      - {name: q, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 120}}
+      - {name: user, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 39}}
+    get:
+      operationId: searchGitHubRepositories
+      description: "Search public GitHub repositories by query or list a public GitHub account's repositories."
+      responses:
+        "200": {$ref: "#/components/responses/GitHubSearch"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
   /api/provider-logins:
     get:
       operationId: listProviderLogins
@@ -831,6 +844,90 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "500": {$ref: "#/components/responses/Error"}
         "503": {$ref: "#/components/responses/Error"}
+  /sessions/{sessionId}/github:
+    parameters: [{$ref: "#/components/parameters/sessionId"}]
+    get:
+      operationId: getThreadGitHub
+      description: "Read this thread's GitHub connection without contacting GitHub. The connection is visible to anyone who can read the thread."
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHub"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
+    put:
+      operationId: setThreadGitHub
+      description: "Save a public GitHub repository, pull request, or commit URL on a writable thread. A repository URL accepts an optional branch to compare with the default branch. Send a null URL to disconnect."
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {$ref: "#/components/requestBodies/SetThreadGitHub"}
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHub"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "500": {$ref: "#/components/responses/Error"}
+  /sessions/{sessionId}/github/diff:
+    parameters: [{$ref: "#/components/parameters/sessionId"}]
+    get:
+      operationId: getThreadGitHubDiff
+      description: "Compose the thread connection and local session workspace files with GitHub's PR diff, branch comparison, or commit diff. Missing configuration and upstream failures are represented in the response body."
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHubDiff"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
+  /sessions/{sessionId}/github/refs:
+    parameters: [{$ref: "#/components/parameters/sessionId"}]
+    get:
+      operationId: getThreadGitHubRefs
+      description: "List branches, open pull requests, and recent commits for the connected repository."
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHubRefs"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
+  /sessions/{sessionId}/github/tree:
+    parameters:
+      - {$ref: "#/components/parameters/sessionId"}
+      - {name: path, in: query, required: false, schema: {type: string, maxLength: 512}}
+      - {name: ref, in: query, required: false, schema: {type: string, maxLength: 200}}
+    get:
+      operationId: getThreadGitHubTree
+      description: "Browse a directory of the connected repository pinned to a ref, branch, PR head, or commit."
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHubTree"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
+  /sessions/{sessionId}/github/file:
+    parameters:
+      - {$ref: "#/components/parameters/sessionId"}
+      - {name: path, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 512}}
+      - {name: ref, in: query, required: false, schema: {type: string, maxLength: 200}}
+    get:
+      operationId: getThreadGitHubFile
+      description: "Read a bounded UTF-8 text file from the connected repository."
+      responses:
+        "200": {$ref: "#/components/responses/ThreadGitHubFile"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "406": {$ref: "#/components/responses/NotAcceptable"}
+        "500": {$ref: "#/components/responses/Error"}
   /sessions/{sessionId}/agent:
     parameters: [{$ref: "#/components/parameters/sessionId"}]
     get:
@@ -1207,6 +1304,14 @@ components:
         text/xml: {schema: {$ref: "#/components/schemas/AsideInput"}}
         application/yaml: {schema: {$ref: "#/components/schemas/AsideInput"}}
         text/yaml: {schema: {$ref: "#/components/schemas/AsideInput"}}
+    SetThreadGitHub:
+      required: true
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/SetThreadGitHub"}}
+        application/xml: {schema: {$ref: "#/components/schemas/SetThreadGitHub"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/SetThreadGitHub"}}
+        text/xml: {schema: {$ref: "#/components/schemas/SetThreadGitHub"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/SetThreadGitHub"}}
     ChatPermissions:
       required: true
       content:
@@ -1453,6 +1558,54 @@ components:
         application/yaml: {schema: {$ref: "#/components/schemas/ToolRun"}}
         text/xml: {schema: {$ref: "#/components/schemas/ToolRun"}}
         text/yaml: {schema: {$ref: "#/components/schemas/ToolRun"}}
+    ThreadGitHub:
+      description: "The saved connection and its available actions."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/ThreadGitHub"}}
+        application/xml: {schema: {$ref: "#/components/schemas/ThreadGitHub"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHub"}}
+        text/xml: {schema: {$ref: "#/components/schemas/ThreadGitHub"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHub"}}
+    ThreadGitHubDiff:
+      description: "The thread connection, local workspace overlap, and the outcome of its GitHub diff lookup."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/ThreadGitHubDiff"}}
+        application/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubDiff"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubDiff"}}
+        text/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubDiff"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubDiff"}}
+    ThreadGitHubRefs:
+      description: "Branches, open pull requests, and recent commits for the connected repository."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/ThreadGitHubRefs"}}
+        application/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubRefs"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubRefs"}}
+        text/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubRefs"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubRefs"}}
+    ThreadGitHubTree:
+      description: "Directory listing for the connected repository."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/ThreadGitHubTree"}}
+        application/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubTree"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubTree"}}
+        text/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubTree"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubTree"}}
+    ThreadGitHubFile:
+      description: "Bounded file contents from the connected repository."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/ThreadGitHubFile"}}
+        application/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubFile"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubFile"}}
+        text/xml: {schema: {$ref: "#/components/schemas/ThreadGitHubFile"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/ThreadGitHubFile"}}
+    GitHubSearch:
+      description: "Public GitHub repository search or user repository listing."
+      content:
+        application/json: {schema: {$ref: "#/components/schemas/GitHubSearch"}}
+        application/xml: {schema: {$ref: "#/components/schemas/GitHubSearch"}}
+        application/yaml: {schema: {$ref: "#/components/schemas/GitHubSearch"}}
+        text/xml: {schema: {$ref: "#/components/schemas/GitHubSearch"}}
+        text/yaml: {schema: {$ref: "#/components/schemas/GitHubSearch"}}
     Context:
       description: "Local PostgreSQL data plus the repository lookup outcome. Upstream errors are partial HTTP successes, not missing sessions."
       content:
@@ -2310,6 +2463,219 @@ components:
           then: {properties: {repository: {$ref: "#/components/schemas/Repository"}}}
           else: {properties: {repository: {type: "null"}}}
         - {if: {properties: {status: {const: unavailable}}}, then: {required: [reason]}}
+    SetThreadGitHub:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url: {type: [string, "null"], maxLength: 200}
+        branch: {type: [string, "null"], maxLength: 200}
+    ThreadGitHub:
+      type: object
+      required: [sessionId, connection, suggestedUrl, _links]
+      properties:
+        sessionId: {type: string}
+        connection:
+          anyOf:
+            - {type: "null"}
+            - type: object
+              required: [url, branch]
+              properties:
+                url: {type: string, format: uri}
+                branch: {type: [string, "null"]}
+        suggestedUrl: {type: [string, "null"], format: uri}
+        _links: {allOf: [{$ref: "#/components/schemas/Links"}, {required: [self]}]}
+    ThreadGitHubDiff:
+      allOf:
+        - {$ref: "#/components/schemas/ThreadGitHub"}
+        - type: object
+          required: [status, source, provenance, repository, changes, workspace]
+          properties:
+            status: {enum: [ok, not_configured, unavailable]}
+            source: {type: string}
+            provenance: {enum: [live, fixture, none]}
+            reason: {type: string, minLength: 1}
+            repository: {anyOf: [{$ref: "#/components/schemas/Repository"}, {type: "null"}]}
+            changes: {anyOf: [{$ref: "#/components/schemas/GitHubChanges"}, {type: "null"}]}
+            workspace:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, bytes, inDiff]
+                    properties:
+                      path: {type: string}
+                      bytes: {type: integer, minimum: 0}
+                      inDiff: {type: boolean}
+          allOf:
+            - if: {properties: {status: {const: ok}}}
+              then: {properties: {changes: {$ref: "#/components/schemas/GitHubChanges"}, repository: {$ref: "#/components/schemas/Repository"}}}
+              else: {properties: {changes: {type: "null"}}}
+            - {if: {properties: {status: {const: unavailable}}}, then: {required: [reason]}}
+    ThreadGitHubRefs:
+      allOf:
+        - {$ref: "#/components/schemas/ThreadGitHub"}
+        - type: object
+          required: [status, source, provenance, repository, refs]
+          properties:
+            status: {enum: [ok, not_configured, unavailable]}
+            source: {type: string}
+            provenance: {enum: [live, fixture, none]}
+            reason: {type: string, minLength: 1}
+            repository: {anyOf: [{$ref: "#/components/schemas/Repository"}, {type: "null"}]}
+            refs:
+              anyOf:
+                - {type: "null"}
+                - type: object
+                  required: [defaultBranch, branches, pulls, commits]
+                  properties:
+                    defaultBranch: {type: string}
+                    branches:
+                      type: array
+                      items:
+                        type: object
+                        required: [name, sha]
+                        properties: {name: {type: string}, sha: {type: string}}
+                    pulls:
+                      type: array
+                      items:
+                        type: object
+                        required: [number, title, url, state, headRef, baseRef, author]
+                        properties:
+                          number: {type: integer, minimum: 1}
+                          title: {type: string}
+                          url: {type: string, format: uri}
+                          state: {enum: [open, draft]}
+                          headRef: {type: [string, "null"]}
+                          baseRef: {type: [string, "null"]}
+                          author: {type: [string, "null"]}
+                    commits:
+                      type: array
+                      items:
+                        type: object
+                        required: [sha, shortSha, message, author, url]
+                        properties:
+                          sha: {type: string}
+                          shortSha: {type: string}
+                          message: {type: string}
+                          author: {type: [string, "null"]}
+                          url: {type: string, format: uri}
+    ThreadGitHubTree:
+      allOf:
+        - {$ref: "#/components/schemas/ThreadGitHub"}
+        - type: object
+          required: [status, source, provenance, repository, tree]
+          properties:
+            status: {enum: [ok, not_configured, unavailable]}
+            source: {type: string}
+            provenance: {enum: [live, fixture, none]}
+            reason: {type: string, minLength: 1}
+            repository: {anyOf: [{$ref: "#/components/schemas/Repository"}, {type: "null"}]}
+            tree:
+              anyOf:
+                - {type: "null"}
+                - type: object
+                  required: [path, ref, entries, partial]
+                  properties:
+                    path: {type: string}
+                    ref: {type: string}
+                    partial: {type: boolean}
+                    entries:
+                      type: array
+                      items:
+                        type: object
+                        required: [name, path, type, size, url]
+                        properties:
+                          name: {type: string}
+                          path: {type: string}
+                          type: {enum: [dir, file]}
+                          size: {type: integer, minimum: 0}
+                          url: {type: string, format: uri}
+    ThreadGitHubFile:
+      allOf:
+        - {$ref: "#/components/schemas/ThreadGitHub"}
+        - type: object
+          required: [status, source, provenance, repository, file]
+          properties:
+            status: {enum: [ok, not_configured, unavailable]}
+            source: {type: string}
+            provenance: {enum: [live, fixture, none]}
+            reason: {type: string, minLength: 1}
+            repository: {anyOf: [{$ref: "#/components/schemas/Repository"}, {type: "null"}]}
+            file:
+              anyOf:
+                - {type: "null"}
+                - type: object
+                  required: [path, name, ref, size, url, binary, content]
+                  properties:
+                    path: {type: string}
+                    name: {type: string}
+                    ref: {type: string}
+                    size: {type: integer, minimum: 0}
+                    url: {type: string, format: uri}
+                    binary: {type: boolean}
+                    content: {type: [string, "null"]}
+    GitHubSearch:
+      type: object
+      required: [source, provenance, status, items, _links]
+      properties:
+        source: {type: string}
+        provenance: {enum: [live, fixture, none]}
+        status: {enum: [ok, unavailable]}
+        reason: {type: string, minLength: 1}
+        items:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [fullName, url, description, language, defaultBranch, stargazersCount]
+            properties:
+              fullName: {type: string}
+              url: {type: string, format: uri}
+              description: {type: [string, "null"]}
+              language: {type: [string, "null"]}
+              defaultBranch: {type: string}
+              stargazersCount: {type: integer, minimum: 0}
+        _links: {allOf: [{$ref: "#/components/schemas/Links"}, {required: [self]}]}
+    GitHubChanges:
+      type: object
+      required: [kind, label, title, url, ref, baseRef, headRef, author, state, stats, files, partial]
+      properties:
+        kind: {enum: [commit, comparison, pull_request]}
+        label: {type: string}
+        title: {type: [string, "null"]}
+        url: {type: string, format: uri}
+        ref: {type: [string, "null"]}
+        baseRef: {type: [string, "null"]}
+        headRef: {type: [string, "null"]}
+        author: {type: [string, "null"]}
+        state: {type: [string, "null"], enum: [open, closed, merged, draft, null]}
+        stats:
+          type: object
+          required: [files, additions, deletions]
+          properties:
+            files: {type: integer, minimum: 0}
+            additions: {type: integer, minimum: 0}
+            deletions: {type: integer, minimum: 0}
+        partial: {type: boolean}
+        files:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [path, previousPath, status, additions, deletions, patch]
+            properties:
+              path: {type: string}
+              previousPath: {type: [string, "null"]}
+              status: {enum: [added, removed, modified, renamed, copied, changed, unchanged]}
+              additions: {type: integer, minimum: 0}
+              deletions: {type: integer, minimum: 0}
+              patch:
+                type: [string, "null"]
+                description: "GitHub's unified patch for this file when available and within the inline size limit."
     Context:
       type: object
       required: [session, project, messages, tasks, sources, external, _links]
@@ -2380,6 +2746,13 @@ components:
         runtime: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
         models: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
         permissions: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        github: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        githubSearch: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        setGitHub: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: PUT}}}]}
+        diff: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        refs: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        tree: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
+        file: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
         setPermissions: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: PUT}}}]}
         goal: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: GET}}}]}
         setGoal: {allOf: [{$ref: "#/components/schemas/Link"}, {properties: {method: {const: PUT}}}]}

@@ -122,6 +122,11 @@ final class WorkspaceRepository
         if ($type === 'sessions') {
             if (isset($fields['project_id'])) {
                 $this->auth->requireAccess('projects', $fields['project_id'], 'write');
+                $repoUrl = executeSql($this->db, 'SELECT repository_url FROM projects WHERE id = ?', [$fields['project_id']])->fetchColumn();
+                $repoName = is_string($repoUrl) ? githubRepositoryName($repoUrl) : null;
+                if ($repoName !== null) {
+                    $fields['github_url'] = 'https://github.com/' . $repoName;
+                }
             } else {
                 if (!$this->auth->canCreateWorkspaceResources()) { throw new ApiError(403, 'Cannot create private sessions', 'forbidden'); }
                 $fields['owner_id'] = $this->auth->user()['id'];

@@ -3,6 +3,7 @@ import { createAgentConsole } from './agent-console.js';
 import { copyText, createTerminalPrompt } from './terminal-prompt.js';
 import { createDesktopPanel } from './desktop-panel.js';
 import { createSideQuestions } from './side-questions.js';
+import { createGitHubDrawer } from './github-drawer.js';
 import { validChatModel } from './model-choice.js';
 
 const byId = id => document.getElementById(id);
@@ -34,6 +35,16 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
   const agent = createAgentConsole({follow, rel, changed:composerStatus, reloadHistory, scroll});
   const desktop = createDesktopPanel();
   const sides = createSideQuestions({follow, rel, getChoice:requireModel});
+  function attachToChat(snippet) {
+    if (!thread) return;
+    const prefix = editor.value && !editor.value.endsWith('\n') ? '\n\n' : '';
+    editor.value = (editor.value + prefix + snippet).slice(0, 6000);
+    setDraft(thread.id, editor.value);
+    syncComposer();
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+  const github = createGitHubDrawer({state, follow, rel, queryLink, onLayoutChange:syncComposer, onAttachToChat:attachToChat, notify});
   const tabPrefix = () => `osiris:threads:${state.userId}:`;
   const draftKey = id => `${tabPrefix()}draft:${id}`;
   const modelKey = id => `${tabPrefix()}model:${id}`;
@@ -69,6 +80,7 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
     prompt.reset(null);
     desktop.reset();
     sides.reset();
+    github.setThread(null);
     setModelChoice(null);
     mode = null;
     permissionBusy = false;
@@ -97,7 +109,11 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
     send.disabled = commandBusy || !editor.value.trim() || (!slash && (!writable || agent.blocked() || !!modelProblem()));
     send.setAttribute('aria-label', writable && !slash ? 'Send message' : 'Run command');
     editor.disabled = false;
-    byId('tools-indicator').textContent = thread ? `tools ${tools ? 'on' : 'off'}` : '';
+    const toolsBtn = byId('tools-indicator');
+    toolsBtn.hidden = !thread;
+    toolsBtn.textContent = thread ? `tools ${tools ? 'on' : 'off'}` : '';
+    toolsBtn.classList.toggle('is-active', Boolean(thread && tools));
+    toolsBtn.setAttribute('aria-pressed', String(Boolean(tools)));
     hint.textContent = writable ? 'Enter runs · Shift+Enter adds a line · / for commands' :
       `${thread ? 'Read-only thread' : 'Commands only'} · /resume to open a thread · / for commands`;
   }
@@ -123,6 +139,15 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
   }
   byId('chat-settings').addEventListener('click', async () => {
     try { await openProviderSettings(); } catch (error) { notify(error.message); }
+  });
+  byId('thread-model').addEventListener('click', () => {
+    if (thread) void openModels().catch(error => notify(error.message));
+  });
+  byId('tools-indicator').addEventListener('click', () => {
+    if (!thread) return;
+    tools = !tools;
+    try { localStorage.setItem(toolsKey(thread.id), tools ? 'on' : 'off'); } catch { /* Keep this view's choice. */ }
+    composerStatus();
   });
   function setModelChoice(value) {
     choice = value;
@@ -205,10 +230,18 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
         validChatModel(provider.id, name) && (providerMatches || `${provider.id}/${name}`.toLowerCase().includes(query))) : [];
       if (!providerMatches && !models.length) continue;
       const group = document.createElement('section');
+      group.className = 'picker-group';
       group.setAttribute('aria-label', provider.label);
+      const headingRow = document.createElement('div');
+      headingRow.className = 'picker-group-head';
       const heading = document.createElement('h3');
       heading.textContent = provider.label;
-      group.append(heading);
+      const pill = document.createElement('span');
+      pill.className = 'badge-os' + (provider.status === 'available' ? ' active' : '');
+      pill.textContent = provider.status === 'available' ? (provider.source === 'catalog' ? 'Catalog' : 'Ready')
+        : provider.status === 'not_configured' ? 'Not configured' : 'Unavailable';
+      headingRow.append(heading, pill);
+      group.append(headingRow);
       let note = '';
       if (provider.status === 'not_configured') note = 'Not configured.';
       else if (provider.status !== 'available') note = 'Catalog unavailable.';
@@ -449,6 +482,7 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
     permissions.hidden = !rel(detail, 'permissions', 'GET');
     permissions.textContent = 'Permissions: Loading…';
     agent.setThread(detail);
+    github.setThread(detail);
     restoreComposer();
     const permissionLoad = loadPermissions();
     showHistory(detail, revision);
@@ -601,6 +635,14 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
       if (!rel(thread, 'startAgent', 'POST')) throw new Error('Open a writable active thread first.');
       desktop.open(thread.id);
     }},
+    '/github': {help:'Open or connect this thread’s GitHub changes drawer', run:() => {
+      if (!rel(thread, 'github', 'GET')) throw new Error('Open a thread first.');
+      void github.open();
+    }},
+    '/diff': {help:'Toggle the GitHub diff drawer for this thread', run:() => {
+      if (!rel(thread, 'github', 'GET')) throw new Error('Open a thread first.');
+      void github.open();
+    }},
     '/permissions': {help:'Choose when this thread asks before writing files', run:openPermissions},
     '/resume': {args:'[session-id]', help:'Find a thread, or open it by ID', run:async id => {
       if (!id) { search.focus(); return 'Search threads and select one to resume.'; }
@@ -683,6 +725,7 @@ export function createChatWorkbench({state, follow, rel, queryLink, go, projectN
       if (rel(thread,'startAgent','POST')) actions.push({label:'Focus message', run:() => editor.focus()}, {label:'Switch model', run:openModels});
       if (rel(thread,'update','PATCH')) actions.push({label:'Rename thread', run:rename});
       if (rel(thread,'permissions','GET')) actions.push({label:'Thread permissions', run:openPermissions});
+      if (rel(thread,'github','GET')) actions.push({label:'GitHub changes', run:() => void github.open()});
     }
     return actions;
   }
