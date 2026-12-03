@@ -100,6 +100,10 @@ async function renderRoute(){
     if(!registering&&location.pathname!=='/login')history.replaceState({},'','/login');
     const action = registering ? 'Create account' : 'Sign in';
     document.title = `${action} — Osiris`;
+    $('auth-heading').textContent = registering ? 'Create your account' : 'Welcome back';
+    $('auth-description').textContent = registering
+      ? 'Create a private workspace account. Passwords need at least 12 characters.'
+      : 'Sign in to continue to your private workspace.';
     $('auth-submit').textContent = action;
     $('auth-switch').textContent = registering ? 'Back to sign in' : 'Create account';
     $('auth-switch').href = registering ? '/login' : '/register';

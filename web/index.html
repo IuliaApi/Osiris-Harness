@@ -13,7 +13,9 @@
 <body>
 <div id="login-screen" class="login-screen hidden">
   <form id="auth-form" method="post" class="login-card">
-    <h1 class="login-word">osiris</h1>
+    <div class="login-brand" aria-hidden="true"><span class="login-mark">O</span><span class="login-word">osiris</span></div>
+    <h1 id="auth-heading" class="login-heading">Welcome back</h1>
+    <p id="auth-description" class="login-description">Sign in to continue to your private workspace.</p>
     <input id="auth-name" name="username" class="input-os" aria-label="Username" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required>
     <input id="auth-password" name="password" class="input-os" aria-label="Password" placeholder="Password" type="password" autocomplete="current-password" required>
     <ul id="password-rules" class="password-checks" aria-label="Password requirements" hidden>
