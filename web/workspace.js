@@ -116,8 +116,13 @@ async function renderRoute(){
     $('auth-full-name').required = registering;
     $('auth-email').required = registering;
     $('auth-confirm-password').required = registering;
-    $('auth-name').pattern = registering ? String.raw`[A-Za-z0-9_\-]{1,100}` : '';
-    $('auth-name').title = registering ? 'Use 1–100 letters, digits, underscores or hyphens.' : '';
+    if (registering) {
+      $('auth-name').pattern = String.raw`[A-Za-z0-9_\-]{1,100}`;
+      $('auth-name').title = 'Use 1–100 letters, digits, underscores or hyphens.';
+    } else {
+      $('auth-name').removeAttribute('pattern');
+      $('auth-name').removeAttribute('title');
+    }
     updateSignupChecks();
     $('auth-submit').textContent = action;
     $('auth-switch').textContent = registering ? 'Back to sign in' : 'Create account';
