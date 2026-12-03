@@ -102,24 +102,33 @@ final class Auth
     public function register(array $body): array
     {
         $this->limit('register-ip:' . ($_SERVER['REMOTE_ADDR'] ?? 'local'), 900, 20);
-        if (array_diff(array_keys($body), ['username', 'password'])) {
-            throw new ApiError(422, 'Supply only a username and password', 'validation_error');
+        if (array_diff(array_keys($body), ['fullName', 'username', 'email', 'password'])) {
+            throw new ApiError(422, 'Supply only a name, username, email and password', 'validation_error');
+        }
+        $fullName = $body['fullName'] ?? null;
+        if (!is_string($fullName) || trim($fullName) === '' || strlen($fullName) > 120 || str_contains($fullName, "\0")) {
+            throw new ApiError(422, 'Enter a name of up to 120 UTF-8 bytes', 'validation_error');
         }
         $name = $body['username'] ?? null;
         if (!is_string($name) || !preg_match('/\A[a-zA-Z0-9_-]{1,100}\z/D', $name)) {
             throw new ApiError(422, 'Use 1–100 letters, digits, hyphens or underscores for the username', 'validation_error');
         }
+        $email = $body['email'] ?? null;
+        if (!is_string($email) || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new ApiError(422, 'Enter a valid email address of up to 254 bytes', 'validation_error');
+        }
+        $email = strtolower($email);
         $password = $body['password'] ?? null;
         if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
             throw new ApiError(422, 'Use a password of 12–72 UTF-8 bytes without a null character', 'validation_error');
         }
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-        inDatabaseTransaction($this->db, function () use ($name, $hash): void {
+        inDatabaseTransaction($this->db, function () use ($fullName, $name, $email, $hash): void {
             $id = 'usr_' . bin2hex(random_bytes(12));
-            $user = $this->statement('INSERT INTO users(id,username,email,password_hash) VALUES (?,?,?,?)
-                ON CONFLICT (username) DO NOTHING RETURNING id,username,role',
-                [$id, $name, hash('sha256', $id) . '@accounts.invalid', $hash])->fetch(PDO::FETCH_ASSOC);
-            if (!$user) { throw new ApiError(409, 'That username is already taken', 'conflict'); }
+            $user = $this->statement('INSERT INTO users(id,username,email,full_name,password_hash) VALUES (?,?,?,?,?)
+                ON CONFLICT DO NOTHING RETURNING id,username,role',
+                [$id, $name, $email, trim($fullName), $hash])->fetch(PDO::FETCH_ASSOC);
+            if (!$user) { throw new ApiError(409, 'That username or email is already registered', 'conflict'); }
             $this->createSession($user, 'account.register');
         });
         return $this->signedInResponse();

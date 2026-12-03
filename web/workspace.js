@@ -102,19 +102,27 @@ async function renderRoute(){
     document.title = `${action} — Osiris`;
     $('auth-heading').textContent = registering ? 'Create your account' : 'Welcome back';
     $('auth-description').textContent = registering
-      ? 'Create a private workspace account. Passwords need at least 12 characters.'
+      ? 'Create an account for your private workspace.'
       : 'Sign in to continue to your private workspace.';
+    visible($('full-name-field'), registering);
+    visible($('email-field'), registering);
+    visible($('confirm-password-field'), registering);
+    visible($('signup-note'), registering);
+    visible($('username-check'), registering);
+    visible($('email-check'), registering);
+    for (const id of ['full-name-field', 'email-field', 'confirm-password-field', 'signup-note', 'username-check', 'email-check']) {
+      $(id).hidden = !registering;
+    }
+    $('auth-full-name').required = registering;
+    $('auth-email').required = registering;
+    $('auth-confirm-password').required = registering;
+    $('auth-name').pattern = registering ? String.raw`[A-Za-z0-9_\-]{1,100}` : '';
+    $('auth-name').title = registering ? 'Use 1–100 letters, digits, underscores or hyphens.' : '';
+    updateSignupChecks();
     $('auth-submit').textContent = action;
     $('auth-switch').textContent = registering ? 'Back to sign in' : 'Create account';
     $('auth-switch').href = registering ? '/login' : '/register';
     $('auth-password').autocomplete = registering ? 'new-password' : 'current-password';
-    if (registering) {
-      $('auth-name').pattern = String.raw`[A-Za-z0-9_\-]{1,100}`;
-      $('auth-name').title = 'Use letters, digits, underscores or hyphens.';
-    } else {
-      $('auth-name').removeAttribute('pattern');
-      $('auth-name').removeAttribute('title');
-    }
     return;
   }
   document.title='Osiris — workspace';
@@ -450,12 +458,28 @@ const passwordEncoder = new TextEncoder();
 function updatePasswordChecks() {
   const input = $('auth-password');
   const bytes = passwordEncoder.encode(input.value).byteLength;
-  $('password-rules').hidden = bytes === 0;
-  $('password-min').checked = bytes >= 12;
-  $('password-max').checked = bytes <= 72;
+  const characters = Array.from(input.value).length;
+  const registering = location.pathname === '/register';
+  $('password-rules').hidden = !registering || bytes === 0;
+  $('password-min').classList.toggle('passed', characters >= 12);
+  $('password-max').hidden = bytes <= 72;
+  const confirmation = $('auth-confirm-password').value;
+  $('password-match').hidden = !registering || confirmation.length === 0;
+  $('password-match').classList.toggle('passed', confirmation.length > 0 && confirmation === input.value);
   if (bytes) input.setAttribute('aria-describedby', 'password-rules');
   else input.removeAttribute('aria-describedby');
-  return bytes >= 12 && bytes <= 72;
+  return characters >= 12 && bytes <= 72;
+}
+
+function updateSignupChecks() {
+  const username = $('auth-name').value;
+  const usernameValid = /^[A-Za-z0-9_-]{1,100}$/.test(username);
+  $('username-check').textContent = username ? (usernameValid ? 'Username format looks good.' : 'Use 1–100 letters, digits, underscores or hyphens.') : 'Choose a username.';
+  $('username-check').classList.toggle('passed', usernameValid);
+  const email = $('auth-email');
+  const emailValid = email.value.length > 0 && email.validity.valid && email.value.length <= 254;
+  $('email-check').textContent = email.value ? (emailValid ? 'Email format looks good.' : 'Enter a valid email address.') : 'Add an email address.';
+  $('email-check').classList.toggle('passed', emailValid);
 }
 
 async function submitAuth(event, landing) {
@@ -467,6 +491,12 @@ async function submitAuth(event, landing) {
     password.focus();
     return;
   }
+  if (registering && !$('auth-form').reportValidity()) return;
+  if (registering && password.value !== $('auth-confirm-password').value) {
+    $('auth-error').textContent = 'The passwords do not match.';
+    $('auth-confirm-password').focus();
+    return;
+  }
   if (registering && password.value.includes('\0')) {
     error.textContent = 'Remove the null character from your password.';
     password.focus();
@@ -476,7 +506,9 @@ async function submitAuth(event, landing) {
   if (submit.disabled) return;
   submit.disabled = true;
   try {
-    const credentials = {username: registering ? name.value : name.value.trim(), password: password.value};
+    const credentials = registering
+      ? {fullName: $('auth-full-name').value.trim(), username: name.value, email: $('auth-email').value.trim(), password: password.value}
+      : {username: name.value.trim(), password: password.value};
     signedIn(await request('POST', registering ? '/auth/register' : '/auth/login', credentials));
     $('auth-form').reset();
     updatePasswordChecks();
@@ -485,6 +517,8 @@ async function submitAuth(event, landing) {
     if (registering && err.status === 409) {
       password.value = '';
       updatePasswordChecks();
+      $('username-taken-title').textContent = 'Account details already in use';
+      $('username-taken-help').textContent = 'Choose a different username or email address, or sign in if this account is yours.';
       $('username-taken').showModal();
     } else if (!navigatingToError) error.textContent = err.message;
   } finally {
@@ -510,6 +544,9 @@ async function init(){
   for(const b of document.querySelectorAll('[data-action="new-session"]'))b.onclick=openNewSession;
   const landing = views[location.pathname] ? location.pathname + location.search : '/chat';
   $('auth-password').addEventListener('input', updatePasswordChecks);
+  $('auth-confirm-password').addEventListener('input', updatePasswordChecks);
+  $('auth-name').addEventListener('input', updateSignupChecks);
+  $('auth-email').addEventListener('input', updateSignupChecks);
   $('username-taken').addEventListener('close', () => {
     $('auth-name').focus();
     $('auth-name').select();

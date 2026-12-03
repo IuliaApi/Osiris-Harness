@@ -217,22 +217,23 @@ def registration():
     short = PASSWORD[:10] + 'é'
     long = PASSWORD.ljust(70, '-') + 'é'
     sensitive.update((short, long, json.dumps(short)[1:-1], json.dumps(long)[1:-1]))
-    credentials = {'username':name, 'password':short}
+    credentials = {'fullName':'QA Registration', 'username':name, 'email':'qa-registration@example.test', 'password':short}
     db.execute("INSERT INTO users(id,username,email) VALUES ('usr_qa_reserved',%s,'qa-reserved@example.test')",
                (name.lower(),))
     created = anon.req('POST',path,201,credentials)
     member.accept_session(created, name, 'member')
     uid = created.data['user']['id']
     assert created.headers['location'] == '/auth/me'
-    [(stored_id, role, hashed)] = rows('SELECT id,role,password_hash FROM users WHERE username=%s',name)
+    [(stored_id, role, hashed, stored_full_name, stored_email)] = rows('SELECT id,role,password_hash,full_name,email FROM users WHERE username=%s',name)
     assert (stored_id, role) == (uid, 'member') and hashed.startswith(('$argon2','$2')) and short not in hashed
+    assert (stored_full_name, stored_email) == ('QA Registration', 'qa-registration@example.test')
 
     def account_state():
         return rows('SELECT id,username,email,password_hash,role FROM users ORDER BY id'), rows(
             'SELECT token_hash,user_id,expires_at FROM auth_sessions ORDER BY token_hash')
 
     before = account_state()
-    invalid = {'username':'qa_invalid', 'password':PASSWORD}
+    invalid = {'fullName':'QA Invalid', 'username':'qa_invalid', 'email':'qa-invalid@example.test', 'password':PASSWORD}
     for body in (
         {'username':name}, {'password':short}, {**invalid,'username':''}, {**invalid,'username':name+'a'},
         {**invalid,'username':'bad name'}, {**invalid,'username':'café'}, {**invalid,'password':123},
@@ -243,10 +244,13 @@ def registration():
     # A NUL is rejected by the shared wire-format decoder before credential validation.
     assert 'set-cookie' not in anon.req('POST',path,400,{**invalid,'password':PASSWORD+'\0'}).headers
     assert 'set-cookie' not in anon.req('POST',path,403,invalid,headers={'Origin':'https://example.test'}).headers
-    for taken in (name, name.lower(), 'demo_one'):
+    for index, taken in enumerate((name, name.lower(), 'demo_one')):
         # Use a different password from the owner of each enabled account.
         password = long if taken == 'demo_one' else PASSWORD
-        assert 'set-cookie' not in anon.req('POST',path,409,{'username':taken,'password':password}).headers
+        duplicate = {'fullName':'Duplicate User', 'username':taken, 'email':f'qa-duplicate-{index}@example.test', 'password':password}
+        assert 'set-cookie' not in anon.req('POST',path,409,duplicate).headers
+    duplicate_email = {'fullName':'Duplicate Email', 'username':'qa_email_duplicate', 'email':'QA-REGISTRATION@example.test', 'password':PASSWORD}
+    assert 'set-cookie' not in anon.req('POST',path,409,duplicate_email).headers
     assert account_state() == before, 'Rejected registration changed accounts or sessions'
     anon.req('GET','/auth/me',401)
 
@@ -262,7 +266,7 @@ def registration():
     again = Client().login(name,'member',short)
     assert again.req('GET','/auth/me').data['user']['id'] == uid and again.cookie != member.cookie
 
-    maximum = anon.req('POST',path,201,{'username':'Q','password':long},accept=XML)
+    maximum = anon.req('POST',path,201,{'fullName':'QA Maximum','username':'Q','email':'qa-maximum@example.test','password':long},accept=XML)
     anon.accept_session(maximum,'Q','member')
     passed('public member registration, byte limits, disabled/provisioned/duplicate username protection, persisted login and private project isolation')
 
@@ -835,7 +839,7 @@ def registration_limit():
     anon = Client('empty:8080')
     for attempt in range(20):
         anon.req('POST','/auth/register',422,{'username':f'qa_limit_{attempt}'})
-    credentials = {'username':'qa_limit','password':PASSWORD}
+    credentials = {'fullName':'QA Limit','username':'qa_limit','email':'qa-limit@example.test','password':PASSWORD}
     limited = anon.req('POST','/auth/register',429,credentials)
     assert int(limited.headers['retry-after']) > 0 and 'set-cookie' not in limited.headers
     anon.req('POST','/auth/login',401,credentials)

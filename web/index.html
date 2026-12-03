@@ -16,12 +16,19 @@
     <div class="login-brand" aria-hidden="true"><span class="login-mark">O</span><span class="login-word">osiris</span></div>
     <h1 id="auth-heading" class="login-heading">Welcome back</h1>
     <p id="auth-description" class="login-description">Sign in to continue to your private workspace.</p>
-    <input id="auth-name" name="username" class="input-os" aria-label="Username" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required>
-    <input id="auth-password" name="password" class="input-os" aria-label="Password" placeholder="Password" type="password" autocomplete="current-password" required>
+    <label id="full-name-field" class="auth-field" hidden>Full name<input id="auth-full-name" class="input-os" autocomplete="name" maxlength="120"></label>
+    <label class="auth-field">Username<input id="auth-name" name="username" class="input-os" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required></label>
+    <p id="username-check" class="field-check" hidden></p>
+    <label id="email-field" class="auth-field" hidden>Email address<input id="auth-email" class="input-os" type="email" autocomplete="email" maxlength="254"></label>
+    <p id="email-check" class="field-check" hidden></p>
+    <label class="auth-field">Password<input id="auth-password" name="password" class="input-os" type="password" autocomplete="current-password" required></label>
+    <label id="confirm-password-field" class="auth-field" hidden>Confirm password<input id="auth-confirm-password" class="input-os" type="password" autocomplete="new-password"></label>
     <ul id="password-rules" class="password-checks" aria-label="Password requirements" hidden>
-      <li><label><input id="password-min" type="checkbox" disabled> At least 12 bytes</label></li>
-      <li><label><input id="password-max" type="checkbox" disabled> At most 72 bytes</label></li>
+      <li><span id="password-min">At least 12 characters</span></li>
+      <li><span id="password-max" hidden>Password is too long</span></li>
+      <li><span id="password-match" hidden>Passwords match</span></li>
     </ul>
+    <p id="signup-note" class="login-description signup-note" hidden>Email is used for your account. Email verification is not enabled yet.</p>
     <button id="auth-submit" class="btn-os primary" type="submit">Sign in</button>
     <div class="notice" role="alert" id="auth-error"></div>
     <a id="auth-switch" href="/register">Create account</a>

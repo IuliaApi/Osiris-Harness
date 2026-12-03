@@ -30,7 +30,7 @@ paths:
   /auth/register:
     post:
       operationId: register
-      description: "Create a local member and sign in. GET /register serves the public browser form. No session or CSRF token is required; cross-origin requests are rejected (403). User IDs are server-assigned. A username already held by any account, even a disabled one, returns 409 without changing that account. The per-IP limit is 20 attempts per 15 minutes; 429 includes Retry-After in seconds."
+      description: "Create a local member and sign in. Requires fullName, username, email and password. Email syntax is checked but email verification is not provided. User IDs are server-assigned. A username or email already held by any account returns a generic 409 without changing that account. The per-IP limit is 20 attempts per 15 minutes; 429 includes Retry-After in seconds."
       security: []
       requestBody: {$ref: "#/components/requestBodies/RegisterInput"}
       responses:
@@ -1817,14 +1817,16 @@ components:
       additionalProperties: false
     RegisterInput:
       type: object
-      required: [username, password]
+      required: [fullName, username, email, password]
       properties:
+        fullName: {type: string, minLength: 1, maxLength: 120, description: "Trimmed display name; maximum 120 UTF-8 bytes."}
         username:
           type: string
           minLength: 1
           maxLength: 100
           not: {pattern: "[^A-Za-z0-9_-]"}
           description: "Case-sensitive ASCII letters, digits, underscores or hyphens."
+        email: {type: string, format: email, maxLength: 254}
         password:
           type: string
           minLength: 3

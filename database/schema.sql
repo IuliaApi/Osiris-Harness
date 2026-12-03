@@ -2,6 +2,7 @@ CREATE TABLE users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL UNIQUE CHECK (btrim(username) <> ''),
     email TEXT NOT NULL UNIQUE CHECK (btrim(email) <> ''),
+    full_name TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
