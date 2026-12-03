@@ -25,12 +25,22 @@ def login(page, username, secret, service=base):
     expect(page.get_by_label("Username", exact=True)).to_be_visible()
     page.get_by_label("Username", exact=True).fill(username)
     page.get_by_label("Password", exact=True).fill(secret)
-    page.get_by_role("button", name="Sign in", exact=True).click()
+    with page.expect_response(
+        lambda response: response.url.rstrip("/").endswith("/auth/login") and response.request.method == "POST",
+        timeout=10000,
+    ) as login_response:
+        page.get_by_role("button", name="Sign in", exact=True).click()
+    response = login_response.value
     try:
         expect(page.locator("#greeting")).to_have_text("Welcome back, " + username)
     except AssertionError as error:
         detail = page.locator("#auth-error").inner_text()
-        raise AssertionError(f"Sign-in did not reach the workspace for {username}: {detail or error}") from None
+        payload = response.json() if "application/json" in response.headers.get("content-type", "") else {}
+        safe_result = {key: payload[key] for key in ("error", "code", "requestId") if key in payload}
+        raise AssertionError(
+            f"Sign-in did not reach the workspace for {username}: HTTP {response.status}; "
+            f"response={safe_result!r}; page={page.url}; form-error={detail!r}; assertion={error}"
+        ) from None
     expect(page.locator("#api-state")).to_have_text("API connected")
 
 
