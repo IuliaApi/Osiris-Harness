@@ -842,7 +842,7 @@ def registration_limit():
     credentials = {'fullName':'QA Limit','username':'qa_limit','email':'qa-limit@example.test','password':PASSWORD}
     limited = anon.req('POST','/auth/register',429,credentials)
     assert int(limited.headers['retry-after']) > 0 and 'set-cookie' not in limited.headers
-    anon.req('POST','/auth/login',401,credentials)
+    anon.req('POST','/auth/login',401,{'username':credentials['username'],'password':credentials['password']})
     passed('registration IP limit returns Retry-After without creating the account')
 
 

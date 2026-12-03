@@ -26,7 +26,11 @@ def login(page, username, secret, service=base):
     page.get_by_label("Username", exact=True).fill(username)
     page.get_by_label("Password", exact=True).fill(secret)
     page.get_by_role("button", name="Sign in", exact=True).click()
-    expect(page.locator("#greeting")).to_have_text("Welcome back, " + username)
+    try:
+        expect(page.locator("#greeting")).to_have_text("Welcome back, " + username)
+    except AssertionError as error:
+        detail = page.locator("#auth-error").inner_text()
+        raise AssertionError(f"Sign-in did not reach the workspace for {username}: {detail or error}") from None
     expect(page.locator("#api-state")).to_have_text("API connected")
 
 
